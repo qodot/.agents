@@ -28,7 +28,7 @@ run_pr_review() {
 
 run_pr_review anthropic/claude-opus-5-5 medium opus-review.md &
 opus_pid=$!
-run_pr_review zai/glm-5.4 high glm-review.md &
+run_pr_review zai/glm-5.4 low glm-review.md &
 glm_pid=$!
 
 opus_status=0
