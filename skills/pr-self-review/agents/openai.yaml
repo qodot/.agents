@@ -1,0 +1,4 @@
+interface:
+  display_name: "PR 자체 리뷰"
+  short_description: "Claude와 GLM에 독립 코드 리뷰를 요청하고 원본 코드로 검증"
+  default_prompt: "$pr-self-review로 이 PR 변경을 두 모델에 독립 리뷰해 줘."
