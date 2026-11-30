@@ -25,7 +25,7 @@ description: 데이터베이스 조회, 저장, repository, 스키마, 마이그
 
 ## indentm
 
-- 도메인의 `repository/`에서 DB 읽기, 쓰기와 예외 변환을 처리한다. 업무 함수는 파싱, repository 호출과 도메인 오류 처리를 조합한다. 모든 repository 함수는 첫 인자로 `db: Database | DatabaseTransaction`을 받고 입력은 다음에 둔다. 단건은 `get`, 여러 건은 `list`로 이름 짓고, 조회는 `try/catch`로 예외를 변환해 `Result`를 반환한다. 조회 결과는 엔티티 단위로 반환하고 여러 엔티티의 결과는 업무 함수에서 조합한다.
+- 도메인의 `repository/`에서 DB 읽기, 쓰기와 예외 변환을 처리한다. 업무 함수는 파싱, repository 호출과 도메인 오류 처리를 조합한다. 공개 repository 함수는 코어 업무 함수와 같이 `(deps, input)` 순서로 받으며 `deps`에 DB가 필요하면 `db`로 전달하고 필요한 다른 의존성도 함께 둔다. 트랜잭션만 필요한 경우에도 `db: DatabaseTransaction`을 사용한다. 입력이 없으면 `(deps)`를 사용하고 객체 구조 분해도 허용한다. 단건은 `get`, 여러 건은 `list`로 이름 짓고, 조회는 `try/catch`로 예외를 변환해 `Result`를 반환한다. 조회 결과는 엔티티 단위로 반환하고 여러 엔티티의 결과는 업무 함수에서 조합한다.
 - `packages/core/src/db/transaction.ts`의 `transaction`을 사용한다. 성공 `Result`는 커밋하고 실패 `Result`나 예외는 롤백한다. 예상 실패는 실패 `Result`로 반환하고 예외는 `onError`에서 변환한다.
 
 ## Neoscan
