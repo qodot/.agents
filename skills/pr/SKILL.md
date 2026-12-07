@@ -26,7 +26,7 @@ PR을 생성하기 전에 `zai/glm-5.4`로 사전 리뷰를 실행한다. 단, �
 1. 사용 가능 여부를 확인한다.
    ```sh
    command -v pi >/dev/null 2>&1 \
-     && pi --list-models 2>/dev/null | grep -q 'zai/glm-5.4' \
+     && pi --list-models 2>/dev/null | grep -Eq '^zai[[:space:]]+glm-5\.4([[:space:]]|$)' \
      && pi auth check --no-refresh --model zai/glm-5.4 >/dev/null 2>&1
    ```
 2. 사용 가능하면 merge-base부터 현재 HEAD까지의 diff와 변경 목적을 `review-input.md`에 담아 비공개 임시 디렉터리(`mktemp -d`)에서 독립 리뷰를 실행한다. 비밀값, 개인정보, 고객 데이터와 운영 로그 원문은 제외한다.
