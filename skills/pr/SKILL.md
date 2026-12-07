@@ -1,11 +1,11 @@
 ---
 name: pr
-description: 브랜치 생성부터 커밋, GLM 5.4 사전 리뷰, PR 생성, 리뷰 모니터링과 코멘트 해결까지 PR 전체 워크플로에 사용한다. '피알', 'PR 올려줘', '브랜치 따서 PR 만들어줘' 등 PR 작성과 후속 리뷰 대응 요청 시 적용한다.
+description: 브랜치 생성부터 커밋, 사전 독립 리뷰(현재 모델 서브에이전트와 GLM 5.4), PR 생성, 리뷰 모니터링과 코멘트 해결까지 PR 전체 워크플로에 사용한다. '피알', 'PR 올려줘', '브랜치 따서 PR 만들어줘' 등 PR 작성과 후속 리뷰 대응 요청 시 적용한다.
 ---
 
 # PR 워크플로
 
-브랜치 네이밍, 커밋과 PR 크기 제한, 사전 자체 리뷰, PR 생성 후 리뷰 모니터링과 자동 해결을 순서대로 수행한다.
+브랜치 네이밍, 커밋과 PR 크기 제한, 사전 독립 리뷰, PR 생성 후 리뷰 모니터링과 자동 해결을 순서대로 수행한다.
 
 ## 1. 브랜치 이름 규칙
 
@@ -19,24 +19,53 @@ description: 브랜치 생성부터 커밋, GLM 5.4 사전 리뷰, PR 생성, �
 - 논리적 책임이 다른 변경은 크기 제한 안에 들더라도 한 커밋이나 한 PR에 섞지 않는다.
 - 중간 수정이 생기면 앞선 커밋에 합쳐 깔끔한 히스토리로 정리한 뒤 push한다. 충돌은 rebase로 해결하고, rebase 후 원격 갱신은 `--force-with-lease`를 사용한다.
 
-## 3. PR 올리기 전 GLM 5.4 리뷰 (선택)
+## 3. PR 올리기 전 사전 독립 리뷰
 
-PR을 생성하기 전에 `zai/glm-5.4`로 사전 리뷰를 실행한다. 단, 환경에 `pi` 또는 `zai/glm-5.4`가 없으면 이 단계를 스킵하고 바로 PR을 올린다.
+PR을 생성하기 전에 아래 두 가지 독립 리뷰를 병렬로 실행한다. 두 리뷰어 모두 이전 대화 맥락이나 작성자의 사전 판단을 주지 않고, merge-base부터 HEAD까지의 diff와 변경 목적만 담은 `review-input.md`로 검토하게 한다. 비밀값, 개인정보, 고객 데이터와 운영 로그 원문은 제외한다.
 
-1. 사용 가능 여부를 확인한다.
-   ```sh
-   command -v pi >/dev/null 2>&1 \
-     && pi --list-models 2>/dev/null | grep -Eq '^zai[[:space:]]+glm-5\.4([[:space:]]|$)' \
-     && pi auth check --no-refresh --model zai/glm-5.4 >/dev/null 2>&1
-   ```
-2. 사용 가능하면 merge-base부터 현재 HEAD까지의 diff와 변경 목적을 `review-input.md`에 담아 비공개 임시 디렉터리(`mktemp -d`)에서 독립 리뷰를 실행한다. 비밀값, 개인정보, 고객 데이터와 운영 로그 원문은 제외한다.
-   ```sh
-   pi --print --no-session --no-tools --no-extensions --no-mcp \
-     --no-skills --no-prompt-templates --no-context-files \
-     --model zai/glm-5.4 --thinking low < review-input.md > glm-review.md
-   ```
-3. `glm-review.md`의 지적을 실제 코드와 대조해 검증한다. 회귀, 잘못된 결과, 오류 처리 누락, 실질적인 테스트 누락 등 타당한 지적만 수정 반영하고, 근거가 틀린 지적은 기각한다.
-4. 수정이 발생했다면 커밋 크기 제한(100줄 미만)과 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 확인한다.
+### 3-1. 리뷰 입력 준비
+
+```sh
+REVIEW_DIR=$(mktemp -d)
+BASE_REF=${BASE_REF:-origin/main}
+{
+  printf '# PR 사전 리뷰 요청\n\n'
+  printf '회귀, 잘못된 결과, 오류 처리 누락, 데이터 정합성, 호환성, 실질적인 테스트 누락을 우선 검토하세요.\n'
+  printf '각 지적에 중요도, 파일과 줄, 발생 조건, 실제 영향, 최소 수정 방향을 적고, 지적이 없으면 없다고 답하세요.\n\n'
+  printf '## 커밋 목록\n'
+  git log --oneline "${BASE_REF}..HEAD"
+  printf '\n## Diff\n```diff\n'
+  git diff "${BASE_REF}...HEAD"
+  printf '\n```\n'
+} > "${REVIEW_DIR}/review-input.md"
+```
+
+### 3-2. 현재 모델 서브에이전트 리뷰 (필수)
+
+- 현재 모델(`Model: "inherit"`)로 새 서브에이전트를 실행해 이전 대화 컨텍스트 없이 `${REVIEW_DIR}/review-input.md`만 읽고 독립 리뷰 결과를 반환하게 한다.
+- 서브에이전트 프롬프트에는 작성자의 의도나 사전 판단을 덧붙이지 않고, `${REVIEW_DIR}/review-input.md`를 읽고 검토하라는 지시만 전달한다.
+
+### 3-3. GLM 5.4 리뷰 (존재할 때만, 없으면 스킵)
+
+아래 명령으로 `pi`와 `zai/glm-5.4` 모델, 인증을 확인한다. `pi --list-models`는 공백으로 구분된 표(`zai   glm-5.4`)를 출력하므로 정규식으로 검사한다. 조건이 맞지 않으면 스킵한다.
+
+```sh
+if command -v pi >/dev/null 2>&1 \
+  && pi --list-models 2>/dev/null | grep -Eq '^zai[[:space:]]+glm-5\.4([[:space:]]|$)' \
+  && pi auth check --no-refresh --model zai/glm-5.4 >/dev/null 2>&1; then
+  (
+    cd "${REVIEW_DIR}" && \
+    pi --print --no-session --no-tools --no-extensions --no-mcp \
+      --no-skills --no-prompt-templates --no-context-files \
+      --model zai/glm-5.4 --thinking low < review-input.md > glm-review.md
+  )
+fi
+```
+
+### 3-4. 지적 검증과 반영
+
+- 두 리뷰 결과를 실제 코드와 대조해 검증한다. 타당한 지적만 수정 반영하고 근거가 틀린 지적은 기각한다.
+- 수정이 발생했다면 커밋 크기 제한(100줄 미만)과 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 확인하고 `${REVIEW_DIR}`을 삭제한다.
 
 ## 4. PR 생성
 
@@ -48,6 +77,11 @@ PR을 생성하기 전에 `zai/glm-5.4`로 사전 리뷰를 실행한다. 단, �
 PR을 올린 뒤 리뷰와 코멘트가 달리는지 모니터링하고, 코멘트가 달리면 직접 해결한다.
 
 - **모니터링 방식**: 셸 `sleep` 루프로 폴링하지 않고, `schedule` 타이머나 주기적 확인으로 PR 리뷰, 인라인 코멘트, 일반 코멘트를 확인한다.
+- **조회 명령** (`gh-sanabi` 환경에서는 `gh` 대신 래퍼 사용):
+  ```sh
+  gh pr view <PR번호> --json reviewDecision,reviews,comments
+  gh api repos/<owner>/<repo>/pulls/<PR번호>/comments --paginate
+  ```
 - **자동 해결**: 새 리뷰나 코멘트가 달리면 실제 코드로 타당성을 검증한다.
   - 타당한 수정 요청이면 직접 코드를 수정하고 검증한 뒤 커밋, 푸시하고 해당 코멘트에 처리 결과를 답글로 남긴다.
   - 이미 해결됐거나 오해인 지적은 실제 코드 근거를 들어 코멘트에 정중하고 간결하게 답한다.
