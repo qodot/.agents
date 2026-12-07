@@ -8,9 +8,9 @@ description: Spray 또는 Blaster 운영 DB 접근이 필요할 때 Metabase에�
 ## 접속과 조작
 
 - Spray와 Blaster 운영 DB 접근은 https://metabase.indentcorp.com 을 통해 수행한다. 직접 DB 접속이나 Metabase API 호출로 우회하지 않는다.
-- Google Chrome 앱을 computer use로 조작한다. 다른 브라우저, 인앱 브라우저, browser use, Playwright, DOM 조작, 브라우저 JavaScript 실행은 사용하지 않는다.
-- `mcp__cua_repl`의 첫 호출은 `await cua.getApp("com.google.Chrome")`로 Google Chrome 앱에 연결한다. 이후 도구가 제공하는 앱 조작 문서를 읽고 화면과 키보드, 마우스로 작업한다. 브라우저 탭 API로 전환하지 않는다.
-- Chrome 앱에 연결할 수 없거나 computer use를 사용할 수 없으면 제약을 알린다. 다른 접근 수단으로 대체하지 않는다.
+- Google Chrome 앱을 `cua-driver` CLI로만 조작한다. 다른 브라우저, 인앱 브라우저, browser use, Playwright, DOM 조작, 브라우저 JavaScript 실행, `mcp__cua_repl`과 그 밖의 computer use 도구는 사용하지 않는다.
+- `cua-driver` 스킬을 읽고, `list_windows`로 Chrome 창을 찾아 `get_window_state({pid, window_id})`로 화면을 읽는다. 입력은 요소 우선(`element_token`, `set_value`, `invoke_menu`, `press_key`)으로 하고, `delivery_mode:"foreground"`, `target:{kind:"desktop"}`, `scope:"desktop"`, `foreground_fallback:true`는 qodot이 명시적으로 허용한 경우에만 쓴다. 브라우저 탭 API로 전환하지 않는다.
+- `cua-driver status`로 daemon을 확인하고, 연결할 수 없으면 제약을 알린다. 다른 접근 수단으로 대체하지 않는다.
 - 로그인은 Google 로그인을 사용하며 계정은 `qodot@indentcorp.com`이다. 이미 로그인되어 있으면 기존 세션을 사용하고, 로그인 화면에서는 해당 Google 계정을 선택한다. 사용자의 인증 조작이 필요한 단계는 요청하고 기다린다.
 - 쿼리를 실행하기 전에 선택한 데이터베이스가 요청 대상인 Spray 또는 Blaster의 운영 DB인지 화면에서 확인한다. DB 표시 이름이나 ID를 추측하지 않는다.
 
