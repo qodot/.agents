@@ -19,6 +19,12 @@ fail() {
   exit 1
 }
 
+require_arg() {
+  local opt="$1"
+  local argc="$2"
+  (( argc >= 2 )) || fail "Option ${opt} requires a value."
+}
+
 ensure_jq() {
   if command -v jq >/dev/null 2>&1; then
     return 0
@@ -154,10 +160,16 @@ summarize_numstat() {
 check_staged_size() {
   local amend="${1:-0}"
   local numstat
-  if [[ "$amend" -eq 1 ]] && git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-    numstat="$(git diff --cached --numstat HEAD~1)"
+  if [[ "$amend" -eq 1 ]]; then
+    if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+      numstat="$(git -c core.quotepath=false diff --cached --numstat -M HEAD~1)"
+    else
+      local empty_tree
+      empty_tree="$(git hash-object -t tree /dev/null)"
+      numstat="$(git -c core.quotepath=false diff --cached --numstat -M "$empty_tree")"
+    fi
   else
-    numstat="$(git diff --cached --numstat)"
+    numstat="$(git -c core.quotepath=false diff --cached --numstat -M)"
   fi
 
   if [[ -z "${numstat//[$'\t\r\n ']/}" ]]; then
@@ -205,7 +217,7 @@ check_pr_constraints() {
   while IFS=$'\t' read -r sha subject; do
     [[ -z "$sha" ]] && continue
     count=$((count + 1))
-    numstat="$(git diff-tree --no-commit-id --numstat -r --root "$sha")"
+    numstat="$(git -c core.quotepath=false diff-tree --no-commit-id --numstat -M -r --root "$sha")"
     summary="$(summarize_numstat <<<"$numstat")"
     lines="$(jq -r '.total_lines' <<<"$summary")"
     excluded_json="$(jq -c '.excluded_generated' <<<"$summary")"
@@ -261,7 +273,7 @@ scan_secrets_file() {
     fi
     if [[ -n "$out" ]]; then
       local line_nums
-      line_nums="$(awk -F: '{print "line " $1}' <<<"$out" | paste -sd ', ' -)"
+      line_nums="$(awk -F: 'NR>1{printf ", "} {printf "line %s", $1}' <<<"$out")"
       findings="${findings}${r} (${line_nums}); "
     fi
   }
@@ -292,6 +304,7 @@ run_glm_for_dir() {
   local review_dir="$1"
   local input_path="${review_dir}/review-input.md"
   local output_path="${review_dir}/glm-review.md"
+  local err_path="${review_dir}/glm-error.log"
   [[ -f "$input_path" ]] || fail "review-input.md not found in ${review_dir}"
 
   if ! glm_available; then
@@ -303,10 +316,12 @@ run_glm_for_dir() {
     cd "$review_dir" && \
     pi --print --no-session --no-tools --no-extensions --no-mcp \
       --no-skills --no-prompt-templates --no-context-files \
-      --model zai/glm-5.4 --thinking low < "$input_path" > "$output_path" 2>&1
+      --model zai/glm-5.4 --thinking low < "$input_path" > "$output_path" 2> "$err_path"
   ); then
+    rm -f "$err_path"
     printf 'completed\n'
   else
+    rm -f "$output_path"
     printf 'failed\n'
   fi
 }
@@ -314,7 +329,7 @@ run_glm_for_dir() {
 resolve_repo_slug() {
   local url slug
   url="$(git remote get-url origin 2>/dev/null)" || fail "Could not get git remote 'origin' URL."
-  slug="$(sed -E 's#.*github\.com[:/]([^/]+/[^/.]+)(\.git)?$#\1#' <<<"$url")"
+  slug="$(sed -E 's#\.git$##; s#.*github\.com[:/]([^/]+/[^/]+)$#\1#' <<<"$url")"
   if [[ "$slug" == "$url" || "$slug" != */* ]]; then
     fail "Could not parse GitHub owner/repo from origin URL: ${url}"
   fi
@@ -353,7 +368,7 @@ cmd_branch() {
   local author="" feature="" start_point=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --start-point) start_point="$2"; shift 2 ;;
+      --start-point) require_arg "$1" $#; start_point="$2"; shift 2 ;;
       -*) fail "Unknown option for branch: $1" ;;
       *)
         if [[ -z "$author" ]]; then author="$1"
@@ -394,7 +409,7 @@ cmd_commit() {
   local amend=0 message=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      -m|--message) message="$2"; shift 2 ;;
+      -m|--message) require_arg "$1" $#; message="$2"; shift 2 ;;
       --amend) amend=1; shift ;;
       *) fail "Unknown option for commit: $1" ;;
     esac
@@ -425,7 +440,7 @@ cmd_check_pr() {
   local base=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --base) base="$2"; shift 2 ;;
+      --base) require_arg "$1" $#; base="$2"; shift 2 ;;
       *) fail "Unknown option for check-pr: $1" ;;
     esac
   done
@@ -439,9 +454,9 @@ cmd_review_prep() {
   local intent="" intent_file="" base="" run_glm=0 allow_secrets=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --intent) intent="$2"; shift 2 ;;
-      --intent-file) intent_file="$2"; shift 2 ;;
-      --base) base="$2"; shift 2 ;;
+      --intent) require_arg "$1" $#; intent="$2"; shift 2 ;;
+      --intent-file) require_arg "$1" $#; intent_file="$2"; shift 2 ;;
+      --base) require_arg "$1" $#; base="$2"; shift 2 ;;
       --run-glm) run_glm=1; shift ;;
       --allow-secret-matches) allow_secrets=1; shift ;;
       *) fail "Unknown option for review-prep: $1" ;;
@@ -524,7 +539,7 @@ cmd_review_glm() {
   local review_dir=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --dir) review_dir="$2"; shift 2 ;;
+      --dir) require_arg "$1" $#; review_dir="$2"; shift 2 ;;
       *) fail "Unknown option for review-glm: $1" ;;
     esac
   done
@@ -555,8 +570,8 @@ cmd_review_complete() {
   local review_dir="" note="" keep_dir=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --dir) review_dir="$2"; shift 2 ;;
-      --note) note="$2"; shift 2 ;;
+      --dir) require_arg "$1" $#; review_dir="$2"; shift 2 ;;
+      --note) require_arg "$1" $#; note="$2"; shift 2 ;;
       --keep-dir) keep_dir=1; shift ;;
       *) fail "Unknown option for review-complete: $1" ;;
     esac
@@ -614,11 +629,11 @@ cmd_create() {
   local title="" body="" body_file="" base="" base_branch="" force_lease=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --title) title="$2"; shift 2 ;;
-      --body) body="$2"; shift 2 ;;
-      --body-file) body_file="$2"; shift 2 ;;
-      --base) base="$2"; shift 2 ;;
-      --base-branch) base_branch="$2"; shift 2 ;;
+      --title) require_arg "$1" $#; title="$2"; shift 2 ;;
+      --body) require_arg "$1" $#; body="$2"; shift 2 ;;
+      --body-file) require_arg "$1" $#; body_file="$2"; shift 2 ;;
+      --base) require_arg "$1" $#; base="$2"; shift 2 ;;
+      --base-branch) require_arg "$1" $#; base_branch="$2"; shift 2 ;;
       --force-with-lease) force_lease=1; shift ;;
       --draft) fail "--draft is forbidden by the PR workflow. Create an open PR." ;;
       *) fail "Unknown option for create: $1" ;;
@@ -670,6 +685,8 @@ cmd_create() {
         am_error="$err_out"
       fi
     done
+  else
+    am_error="Could not parse PR number from gh pr create output: ${pr_url}"
   fi
 
   jq -n \
@@ -723,9 +740,16 @@ cmd_status() {
     || fail "gh api pulls comments failed."
   inline_json="$(jq -s 'if length == 0 then [] else add end' <<<"${inline_raw:-[]}")"
 
-  gql_query='query($owner:String!, $repo:String!, $number:Int!) { repository(owner:$owner, name:$repo) { pullRequest(number:$number) { reviewThreads(first:100) { nodes { id isResolved isOutdated path line comments(first:20) { nodes { databaseId author { login } body createdAt } } } } } } }'
+  gql_query='query($owner:String!, $repo:String!, $number:Int!) { repository(owner:$owner, name:$repo) { pullRequest(number:$number) { reviewThreads(first:100) { pageInfo { hasNextPage } nodes { id isResolved isOutdated path line comments(first:20) { nodes { databaseId author { login } body createdAt } } } } } } }'
   gql_json="$(run_gh api graphql -f "query=${gql_query}" -f "owner=${owner}" -f "repo=${repo}" -F "number=${pr_number}")" \
     || fail "gh api graphql failed."
+
+  if jq -e '(.errors != null and (.errors | length) > 0) or (.data.repository.pullRequest == null)' <<<"$gql_json" >/dev/null 2>&1; then
+    fail "gh api graphql returned errors or null pullRequest: $(jq -c '.errors // "pullRequest is null"' <<<"$gql_json")"
+  fi
+  if jq -e '.data.repository.pullRequest.reviewThreads.pageInfo.hasNextPage == true' <<<"$gql_json" >/dev/null 2>&1; then
+    fail "PR has more than 100 reviewThreads; paginate reviewThreads before evaluating completion."
+  fi
 
   jq -n \
     --arg repo "$slug" \
@@ -767,8 +791,8 @@ cmd_reply() {
   local pr_number="" comment_id="" body=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --comment-id) comment_id="$2"; shift 2 ;;
-      --body) body="$2"; shift 2 ;;
+      --comment-id) require_arg "$1" $#; comment_id="$2"; shift 2 ;;
+      --body) require_arg "$1" $#; body="$2"; shift 2 ;;
       -*) fail "Unknown option for reply: $1" ;;
       *)
         if [[ -z "$pr_number" ]]; then pr_number="$1"
@@ -792,7 +816,7 @@ cmd_rereview() {
   local pr_number="" reviewer="@dobby-indent"
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --reviewer) reviewer="$2"; shift 2 ;;
+      --reviewer) require_arg "$1" $#; reviewer="$2"; shift 2 ;;
       -*) fail "Unknown option for rereview: $1" ;;
       *)
         if [[ -z "$pr_number" ]]; then pr_number="$1"
