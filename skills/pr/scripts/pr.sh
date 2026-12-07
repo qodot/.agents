@@ -127,19 +127,32 @@ is_generated_file() {
   esac
 }
 
-# Reads `git ... --numstat` from stdin and emits JSON: {total_lines, files, excluded_generated}
-summarize_numstat() {
+# Reads `git ... --numstat -M -z` from stdin and emits JSON: {total_lines, files, excluded_generated}
+summarize_numstat_z() {
   local total=0
   local files_json="[]"
   local excluded_json="[]"
-  local added deleted path
+  local record added deleted path old_path new_path
 
-  while IFS=$'\t' read -r added deleted path; do
-    [[ -z "${added}${deleted}${path}" ]] && continue
-    if is_generated_file "$path"; then
-      excluded_json="$(jq -c --arg p "$path" '. + [$p]' <<<"$excluded_json")"
-      continue
+  while IFS= read -r -d '' record; do
+    [[ -z "$record" ]] && continue
+    IFS=$'\t' read -r added deleted path <<<"$record"
+    if [[ -z "$path" ]]; then
+      # Rename record in -z format: "<added>\t<deleted>\t\0<old_path>\0<new_path>\0"
+      IFS= read -r -d '' old_path || break
+      IFS= read -r -d '' new_path || break
+      if is_generated_file "$old_path" && is_generated_file "$new_path"; then
+        excluded_json="$(jq -c --arg p "${old_path} => ${new_path}" '. + [$p]' <<<"$excluded_json")"
+        continue
+      fi
+      path="${old_path} => ${new_path}"
+    else
+      if is_generated_file "$path"; then
+        excluded_json="$(jq -c --arg p "$path" '. + [$p]' <<<"$excluded_json")"
+        continue
+      fi
     fi
+
     if [[ "$added" == "-" || "$deleted" == "-" ]]; then
       files_json="$(jq -c --arg p "$path" '. + [{path: $p, added: 0, deleted: 0, binary: true}]' <<<"$files_json")"
       continue
@@ -159,25 +172,28 @@ summarize_numstat() {
 
 check_staged_size() {
   local amend="${1:-0}"
-  local numstat
+  local tmp_stat
+  tmp_stat="$(mktemp -t pr-numstat-XXXXXX)"
   if [[ "$amend" -eq 1 ]]; then
     if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-      numstat="$(git -c core.quotepath=false diff --cached --numstat -M HEAD~1)"
+      git -c core.quotepath=false diff --cached --numstat -M -z HEAD~1 > "$tmp_stat"
     else
       local empty_tree
       empty_tree="$(git hash-object -t tree /dev/null)"
-      numstat="$(git -c core.quotepath=false diff --cached --numstat -M "$empty_tree")"
+      git -c core.quotepath=false diff --cached --numstat -M -z "$empty_tree" > "$tmp_stat"
     fi
   else
-    numstat="$(git -c core.quotepath=false diff --cached --numstat -M)"
+    git -c core.quotepath=false diff --cached --numstat -M -z > "$tmp_stat"
   fi
 
-  if [[ -z "${numstat//[$'\t\r\n ']/}" ]]; then
+  if [[ ! -s "$tmp_stat" ]]; then
+    rm -f "$tmp_stat"
     fail "No staged changes found. Stage changes before committing."
   fi
 
   local summary total breakdown
-  summary="$(summarize_numstat <<<"$numstat")"
+  summary="$(summarize_numstat_z < "$tmp_stat")"
+  rm -f "$tmp_stat"
   total="$(jq -r '.total_lines' <<<"$summary")"
   if (( total > MAX_COMMIT_LINES )); then
     breakdown="$(jq -r '.files[] | select((.added + .deleted) > 0) | "  - \(.path): +\(.added) / -\(.deleted)"' <<<"$summary")"
@@ -214,11 +230,13 @@ check_pr_constraints() {
   local count=0
   local sha subject numstat summary lines excluded_json
 
+  local tmp_stat
+  tmp_stat="$(mktemp -t pr-commit-numstat-XXXXXX)"
   while IFS=$'\t' read -r sha subject; do
     [[ -z "$sha" ]] && continue
     count=$((count + 1))
-    numstat="$(git -c core.quotepath=false diff-tree --no-commit-id --numstat -M -r --root "$sha")"
-    summary="$(summarize_numstat <<<"$numstat")"
+    git -c core.quotepath=false diff-tree --no-commit-id --numstat -M -z -r --root "$sha" > "$tmp_stat"
+    summary="$(summarize_numstat_z < "$tmp_stat")"
     lines="$(jq -r '.total_lines' <<<"$summary")"
     excluded_json="$(jq -c '.excluded_generated' <<<"$summary")"
     commits_json="$(jq -c \
@@ -233,6 +251,7 @@ check_pr_constraints() {
       oversized_msg="${oversized_msg}  - ${sha:0:10} (${lines} lines) ${subject}"$'\n'
     fi
   done <<<"$log_out"
+  rm -f "$tmp_stat"
 
   if (( count > MAX_PR_COMMITS )); then
     local listing
@@ -265,15 +284,18 @@ scan_secrets_file() {
     local r="$1"
     local p="$2"
     local flags="${3:-}"
-    local out
+    local out rc=0
     if [[ "$flags" == "i" ]]; then
-      out="$(grep -Eni "$p" "$file" 2>/dev/null | head -n 5 || true)"
+      out="$(grep -Eni -e "$p" "$file" 2>/dev/null)" || rc=$?
     else
-      out="$(grep -En "$p" "$file" 2>/dev/null | head -n 5 || true)"
+      out="$(grep -En -e "$p" "$file" 2>/dev/null)" || rc=$?
     fi
-    if [[ -n "$out" ]]; then
+    if (( rc > 1 )); then
+      fail "Secret scan failed while running grep for rule '${r}' (exit code ${rc})."
+    fi
+    if (( rc == 0 )) && [[ -n "$out" ]]; then
       local line_nums
-      line_nums="$(awk -F: 'NR>1{printf ", "} {printf "line %s", $1}' <<<"$out")"
+      line_nums="$(head -n 5 <<<"$out" | awk -F: 'NR>1{printf ", "} {printf "line %s", $1}')"
       findings="${findings}${r} (${line_nums}); "
     fi
   }
@@ -567,17 +589,26 @@ cmd_review_glm() {
 }
 
 cmd_review_complete() {
-  local review_dir="" note="" keep_dir=0
+  local review_dir="" note="" subagent_file="" keep_dir=0 allow_glm_failure=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dir) require_arg "$1" $#; review_dir="$2"; shift 2 ;;
       --note) require_arg "$1" $#; note="$2"; shift 2 ;;
+      --subagent-review-file) require_arg "$1" $#; subagent_file="$2"; shift 2 ;;
       --keep-dir) keep_dir=1; shift ;;
+      --allow-glm-failure) allow_glm_failure=1; shift ;;
       *) fail "Unknown option for review-complete: $1" ;;
     esac
   done
-  [[ -n "$review_dir" && -f "${review_dir}/review-state.json" ]] || fail "Invalid review directory (missing review-state.json): ${review_dir}"
+  [[ -n "$review_dir" && -f "${review_dir}/review-state.json" && -f "${review_dir}/review-input.md" ]] \
+    || fail "Invalid review directory (missing review-state.json or review-input.md): ${review_dir}"
   [[ -n "${note//[$'\t\r\n ']/}" ]] || fail "Provide --note summarizing the subagent + GLM review verification outcome."
+
+  if [[ -z "$subagent_file" ]]; then
+    subagent_file="${review_dir}/subagent-review.md"
+  fi
+  [[ -s "$subagent_file" ]] \
+    || fail "Required subagent review output not found or empty: ${subagent_file}. Save the subagent review result there (or pass --subagent-review-file) before completing review."
 
   local state_file="${review_dir}/review-state.json"
   local base_ref prepared_head glm_status secret_scan
@@ -586,10 +617,30 @@ cmd_review_complete() {
   glm_status="$(jq -r '.glm_status' "$state_file")"
   secret_scan="$(jq -r '.secret_scan' "$state_file")"
 
+  if [[ "$glm_status" == "failed" && "$allow_glm_failure" -eq 0 ]]; then
+    fail "GLM 5.4 review failed (see ${review_dir}/glm-error.log). Re-run 'review-glm --dir ${review_dir}' or pass --allow-glm-failure with explanation in --note."
+  fi
+
   local pr_info head_sha branch verified_at sp stamp_json cleaned="false"
   pr_info="$(check_pr_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$pr_info")"
   branch="$(jq -r '.branch' <<<"$pr_info")"
+
+  if [[ "$head_sha" != "$prepared_head" ]]; then
+    local rescan_file rescan_findings
+    rescan_file="$(mktemp -t pr-rescan-XXXXXX)"
+    {
+      git log --oneline "${base_ref}..HEAD"
+      git diff "${base_ref}...HEAD"
+    } > "$rescan_file"
+    rescan_findings="$(scan_secrets_file "$rescan_file")"
+    rm -f "$rescan_file"
+    if [[ -n "$rescan_findings" ]]; then
+      fail "Secret/sensitive pattern detected in updated HEAD diff (${rescan_findings}). Remove or redact before completing review."
+    fi
+    secret_scan="passed_rescan"
+  fi
+
   verified_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   sp="$(stamp_path)"
 
@@ -641,8 +692,20 @@ cmd_create() {
   done
   [[ -n "$title" ]] || fail "Provide --title <PR title>."
 
-  local base_ref pr_info head_sha branch stamp_json
+  local base_ref target_base_branch pr_info head_sha branch stamp_json
+  if [[ -n "$base_branch" && -z "$base" ]]; then
+    if git rev-parse --verify "origin/${base_branch}" >/dev/null 2>&1; then
+      base="origin/${base_branch}"
+    else
+      base="$base_branch"
+    fi
+  fi
   base_ref="$(resolve_base_ref "$base")"
+  target_base_branch="${base_ref#origin/}"
+  if [[ -n "$base_branch" && "$base_branch" != "$target_base_branch" ]]; then
+    fail "Mismatch between --base (${base_ref} -> ${target_base_branch}) and --base-branch (${base_branch}). Use a single matching base."
+  fi
+
   pr_info="$(check_pr_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$pr_info")"
   branch="$(jq -r '.branch' <<<"$pr_info")"
@@ -660,10 +723,7 @@ cmd_create() {
     git push -u origin HEAD >&2 || fail "git push failed."
   fi
 
-  local create_args=(pr create --title "$title" --body "$body")
-  if [[ -n "$base_branch" ]]; then
-    create_args+=(--base "$base_branch")
-  fi
+  local create_args=(pr create --base "$target_base_branch" --title "$title" --body "$body")
 
   local pr_out pr_url pr_number=""
   pr_out="$(run_gh "${create_args[@]}")" || fail "gh pr create failed."
@@ -782,6 +842,7 @@ cmd_status() {
       unresolved_thread_count: ($unresolved | length),
       unresolved_threads: $unresolved,
       inline_comment_count: ($inline | length),
+      inline_comments: [$inline[] | {id: .id, path: .path, line: .line, author: (.user.login // null), body: .body, created_at: .created_at, in_reply_to_id: (.in_reply_to_id // null)}],
       reviews: ($view.reviews // []),
       issue_comments: ($view.comments // [])
     }'

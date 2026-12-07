@@ -51,7 +51,7 @@ PR_CLI=".agents/skills/pr/scripts/pr.sh"
 
 `review-prep`이 반환한 `review_dir`과 `review_input` 경로로 아래 두 작업을 병렬 실행한다.
 
-1. **현재 모델 서브에이전트 리뷰 (필수)**: 현재 모델(`Model: "inherit"`)로 새 서브에이전트를 실행한다. 이전 대화 맥락이나 작성자 해명을 덧붙이지 않고 `review_input` 파일만 읽고 의도 부합 여부와 결함을 검토하게 한다.
+1. **현재 모델 서브에이전트 리뷰 (필수)**: 현재 모델(`Model: "inherit"`)로 새 서브에이전트를 실행한다. 이전 대화 맥락이나 작성자 해명을 덧붙이지 않고 `review_input` 파일만 읽고 의도 부합 여부와 결함을 검토하게 한 뒤, 그 결과를 `<review_dir>/subagent-review.md`에 저장한다.
 2. **GLM 5.4 리뷰 (가용 시 자동 실행, 미설치나 미인증 시 자동 스킵)**:
    ```sh
    "$PR_CLI" review-glm --dir "<review_dir>"
@@ -61,7 +61,7 @@ PR_CLI=".agents/skills/pr/scripts/pr.sh"
 
 - 두 리뷰 결과를 실제 코드와 대조해 검증한다. 타당한 지적만 수정하고 근거가 틀린 지적은 기각한다.
 - 수정이 발생했다면 `"$PR_CLI" commit` 또는 `--amend`로 반영하고 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 확인한다.
-- 검증을 마치면 아래 명령으로 현재 `HEAD` SHA에 리뷰 완료 스탬프를 기록하고 임시 디렉터리를 자동 삭제한다.
+- 검증을 마치면 아래 명령으로 현재 `HEAD` SHA에 리뷰 완료 스탬프를 기록하고 임시 디렉터리를 자동 삭제한다. `<review_dir>/subagent-review.md`가 비어 있거나 GLM 실행이 `failed` 상태면 스탬프 발급이 차단되며, 리뷰 이후 `HEAD`가 바뀐 경우 최종 diff 비밀값 재스캔을 자동 수행한다.
 
 ```sh
 "$PR_CLI" review-complete --dir "<review_dir>" --note "<검증 및 반영 요약>"
