@@ -71,7 +71,7 @@ fi
 - 리뷰 검증이 끝나면 수정 여부와 무관하게 `rm -rf "${REVIEW_DIR}"`로 임시 디렉터리를 정리한다.
 
 ## 4. PR 생성
-- 일반 open 상태로 생성한다(`--draft` 제외). `gh-sanabi` 스킬이 있는 환경에서는 산나비 GitHub App 래퍼로 `gh`를 실행한다.
+- 일반 open 상태로 생성한다(`--draft` 제외).
 - PR 본문에는 배경, 작업 내용, 테스트 방법(화면이나 사용자 결과가 바뀌면 수동 확인 절차 포함)을 간결하게 적는다.
 - PR 생성 직후 자동 병합을 켠다. 저장소 설정상 실패하면 사유를 기록하고 5단계로 넘어간다.
   ```sh
@@ -81,7 +81,7 @@ fi
 ## 5. 리뷰 모니터링과 자동 해결
 PR을 올린 뒤 `schedule`로 리뷰와 스레드를 모니터링하고(셸 `sleep` 폴링 금지), 코멘트가 달리면 직접 해결한다.
 
-- **조회 명령** (`gh-sanabi` 환경에서는 `gh` 대신 래퍼 사용):
+- **조회 명령**:
   ```sh
   gh pr view <PR번호> --json state,reviewDecision,reviews,comments
   gh api repos/<owner>/<repo>/pulls/<PR번호>/comments --paginate
