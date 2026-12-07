@@ -370,16 +370,21 @@ stamp_path() {
 verify_review_stamp() {
   local base_ref="$1"
   local head_sha="$2"
-  local sp stamp_head stamp_base
+  local expected_base_sha="$3"
+  local sp stamp_head stamp_base stamp_base_sha
   sp="$(stamp_path)"
   [[ -f "$sp" ]] || fail "Pre-PR review stamp not found. Run 'review-prep', complete subagent review, and run 'review-complete' first."
   stamp_head="$(jq -r '.head_sha // ""' "$sp")"
   stamp_base="$(jq -r '.base_ref // ""' "$sp")"
+  stamp_base_sha="$(jq -r '.base_sha // ""' "$sp")"
   if [[ "$stamp_head" != "$head_sha" ]]; then
     fail "Review stamp HEAD (${stamp_head}) does not match current HEAD (${head_sha}). Re-run review verification for the latest commits."
   fi
   if [[ "$stamp_base" != "$base_ref" ]]; then
     fail "Review stamp base_ref (${stamp_base}) does not match requested base (${base_ref})."
+  fi
+  if [[ -z "$stamp_base_sha" || "$stamp_base_sha" != "$expected_base_sha" ]]; then
+    fail "Review stamp base_sha (${stamp_base_sha:-missing}) does not match target base SHA (${expected_base_sha}). Fetch origin and re-verify against the latest remote base."
   fi
   cat "$sp"
 }
@@ -617,13 +622,17 @@ cmd_review_complete() {
   glm_status="$(jq -r '.glm_status' "$state_file")"
   secret_scan="$(jq -r '.secret_scan' "$state_file")"
 
+  if [[ "$glm_status" == "not_requested" ]]; then
+    fail "GLM 5.4 review has not been run yet (glm_status=not_requested). Run 'review-glm --dir ${review_dir}' first so status is 'completed' or 'skipped_unavailable'."
+  fi
   if [[ "$glm_status" == "failed" && "$allow_glm_failure" -eq 0 ]]; then
     fail "GLM 5.4 review failed (see ${review_dir}/glm-error.log). Re-run 'review-glm --dir ${review_dir}' or pass --allow-glm-failure with explanation in --note."
   fi
 
-  local pr_info head_sha branch verified_at sp stamp_json cleaned="false"
+  local pr_info head_sha base_sha branch verified_at sp stamp_json cleaned="false"
   pr_info="$(check_pr_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$pr_info")"
+  base_sha="$(git rev-parse "$base_ref" 2>/dev/null)" || fail "Failed to resolve base ref SHA: ${base_ref}"
   branch="$(jq -r '.branch' <<<"$pr_info")"
 
   if [[ "$head_sha" != "$prepared_head" ]]; then
@@ -648,6 +657,7 @@ cmd_review_complete() {
     --arg head_sha "$head_sha" \
     --arg prepared_head_sha "$prepared_head" \
     --arg base_ref "$base_ref" \
+    --arg base_sha "$base_sha" \
     --arg branch "$branch" \
     --arg glm_status "$glm_status" \
     --arg secret_scan "$secret_scan" \
@@ -657,6 +667,7 @@ cmd_review_complete() {
       head_sha: $head_sha,
       prepared_head_sha: $prepared_head_sha,
       base_ref: $base_ref,
+      base_sha: $base_sha,
       branch: $branch,
       glm_status: $glm_status,
       secret_scan: $secret_scan,
@@ -692,7 +703,7 @@ cmd_create() {
   done
   [[ -n "$title" ]] || fail "Provide --title <PR title>."
 
-  local base_ref target_base_branch pr_info head_sha branch stamp_json
+  local base_ref target_base_branch local_base_sha remote_base_sha pr_info head_sha branch stamp_json
   if [[ -n "$base_branch" && -z "$base" ]]; then
     if git rev-parse --verify "origin/${base_branch}" >/dev/null 2>&1; then
       base="origin/${base_branch}"
@@ -706,10 +717,18 @@ cmd_create() {
     fail "Mismatch between --base (${base_ref} -> ${target_base_branch}) and --base-branch (${base_branch}). Use a single matching base."
   fi
 
+  local_base_sha="$(git rev-parse "$base_ref" 2>/dev/null)" || fail "Failed to resolve base ref SHA: ${base_ref}"
+  remote_base_sha="$(git ls-remote origin "refs/heads/${target_base_branch}" 2>/dev/null | awk 'NR==1 {print $1}')" \
+    || fail "Failed to query remote base branch 'origin/${target_base_branch}'."
+  [[ -n "$remote_base_sha" ]] || fail "Remote base branch 'refs/heads/${target_base_branch}' not found on origin."
+  if [[ "$local_base_sha" != "$remote_base_sha" ]]; then
+    fail "Local base ref '${base_ref}' (${local_base_sha}) differs from origin/${target_base_branch} (${remote_base_sha}). Run 'git fetch origin ${target_base_branch}' and re-run review verification."
+  fi
+
   pr_info="$(check_pr_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$pr_info")"
   branch="$(jq -r '.branch' <<<"$pr_info")"
-  stamp_json="$(verify_review_stamp "$base_ref" "$head_sha")"
+  stamp_json="$(verify_review_stamp "$base_ref" "$head_sha" "$remote_base_sha")"
 
   if [[ -n "$body_file" ]]; then
     [[ -f "$body_file" ]] || fail "Body file not found: ${body_file}"
