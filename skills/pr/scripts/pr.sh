@@ -490,8 +490,9 @@ cmd_review_prep() {
     esac
   done
 
-  local base_ref pr_info head_sha
+  local base_ref prepared_base_sha pr_info head_sha
   base_ref="$(resolve_base_ref "$base")"
+  prepared_base_sha="$(git rev-parse "$base_ref" 2>/dev/null)" || fail "Failed to resolve base ref SHA: ${base_ref}"
   pr_info="$(check_pr_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$pr_info")"
 
@@ -512,9 +513,9 @@ cmd_review_prep() {
     printf '각 지적에 중요도, 파일과 줄, 발생 조건, 실제 영향, 최소 수정 방향을 적고, 지적이 없으면 없다고 답하세요.\n\n'
     printf '## 변경 의도\n%s\n\n' "$intent"
     printf '## 커밋 목록\n'
-    git log --oneline "${base_ref}..HEAD"
+    git log --oneline "${prepared_base_sha}..HEAD"
     printf '\n## Diff\n```diff\n'
-    git diff "${base_ref}...HEAD"
+    git diff "${prepared_base_sha}...HEAD"
     printf '\n```\n'
   } > "$input_path"
 
@@ -545,6 +546,7 @@ cmd_review_prep() {
     --arg glm_review "$glm_review" \
     --arg glm_status "$glm_status" \
     --arg base_ref "$base_ref" \
+    --arg prepared_base_sha "$prepared_base_sha" \
     --arg prepared_head_sha "$head_sha" \
     --arg secret_scan "$secret_scan" \
     --arg created_at "$created_at" \
@@ -554,6 +556,7 @@ cmd_review_prep() {
       glm_review: (if $glm_review == "" then null else $glm_review end),
       glm_status: $glm_status,
       base_ref: $base_ref,
+      prepared_base_sha: $prepared_base_sha,
       prepared_head_sha: $prepared_head_sha,
       secret_scan: $secret_scan,
       created_at: $created_at
@@ -616,8 +619,9 @@ cmd_review_complete() {
     || fail "Required subagent review output not found or empty: ${subagent_file}. Save the subagent review result there (or pass --subagent-review-file) before completing review."
 
   local state_file="${review_dir}/review-state.json"
-  local base_ref prepared_head glm_status secret_scan
+  local base_ref prepared_base_sha prepared_head glm_status secret_scan
   base_ref="$(jq -r '.base_ref' "$state_file")"
+  prepared_base_sha="$(jq -r '.prepared_base_sha // ""' "$state_file")"
   prepared_head="$(jq -r '.prepared_head_sha' "$state_file")"
   glm_status="$(jq -r '.glm_status' "$state_file")"
   secret_scan="$(jq -r '.secret_scan' "$state_file")"
@@ -633,6 +637,9 @@ cmd_review_complete() {
   pr_info="$(check_pr_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$pr_info")"
   base_sha="$(git rev-parse "$base_ref" 2>/dev/null)" || fail "Failed to resolve base ref SHA: ${base_ref}"
+  if [[ -z "$prepared_base_sha" || "$base_sha" != "$prepared_base_sha" ]]; then
+    fail "Base ref '${base_ref}' changed since review-prep (prepared=${prepared_base_sha:-missing}, current=${base_sha}). Re-run 'review-prep' against the updated base before completing review."
+  fi
   branch="$(jq -r '.branch' <<<"$pr_info")"
 
   if [[ "$head_sha" != "$prepared_head" ]]; then
@@ -722,7 +729,7 @@ cmd_create() {
     || fail "Failed to query remote base branch 'origin/${target_base_branch}'."
   [[ -n "$remote_base_sha" ]] || fail "Remote base branch 'refs/heads/${target_base_branch}' not found on origin."
   if [[ "$local_base_sha" != "$remote_base_sha" ]]; then
-    fail "Local base ref '${base_ref}' (${local_base_sha}) differs from origin/${target_base_branch} (${remote_base_sha}). Run 'git fetch origin ${target_base_branch}' and re-run review verification."
+    fail "Local base ref '${base_ref}' (${local_base_sha}) differs from origin/${target_base_branch} (${remote_base_sha}). Run 'git fetch origin ${target_base_branch}' and re-run review-prep/create with '--base origin/${target_base_branch}' (or update your local '${target_base_branch}' branch)."
   fi
 
   pr_info="$(check_pr_constraints "$base_ref")"
