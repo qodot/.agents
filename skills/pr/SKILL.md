@@ -75,7 +75,7 @@ fi
 - PR 본문에는 배경, 작업 내용, 테스트 방법(화면이나 사용자 결과가 바뀌면 수동 확인 절차 포함)을 간결하게 적는다.
 - PR 생성 직후 자동 병합을 켠다. 저장소 설정상 실패하면 사유를 기록하고 5단계로 넘어간다.
   ```sh
-  gh pr merge <PR번호> --auto --squash
+  gh pr merge <PR번호> --auto --merge || gh pr merge <PR번호> --auto --squash
   ```
 
 ## 5. 리뷰 모니터링과 자동 해결
