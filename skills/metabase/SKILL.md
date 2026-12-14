@@ -10,6 +10,8 @@ description: Spray 또는 Blaster 운영 DB 접근이 필요할 때 Metabase에�
 - Spray와 Blaster 운영 DB 접근은 https://metabase.indentcorp.com 을 통해 수행한다. 직접 DB 접속이나 Metabase API 호출로 우회하지 않는다.
 - Google Chrome 앱을 `cua-driver` CLI로만 조작한다. 다른 브라우저, 인앱 브라우저, browser use, Playwright, DOM 조작, 브라우저 JavaScript 실행, `mcp__cua_repl`과 그 밖의 computer use 도구는 사용하지 않는다.
 - `cua-driver` 스킬을 읽고, `list_windows`로 Chrome 창을 찾아 `get_window_state({pid, window_id})`로 화면을 읽는다. 입력은 요소 우선(`element_token`, `set_value`, `invoke_menu`, `press_key`)으로 하고, `delivery_mode:"foreground"`, `target:{kind:"desktop"}`, `scope:"desktop"`, `foreground_fallback:true`는 qodot이 명시적으로 허용한 경우에만 쓴다. 브라우저 탭 API로 전환하지 않는다.
+- 이미 열려 있는 Chrome 창과 Metabase 탭(`metabase.indentcorp.com`)이 있으면 반드시 그 창과 탭을 재사용한다. Metabase 탭이 없을 때만 기존 Chrome 창에 한 번 열고, 새 창을 띄우거나 `launch_app`에 URL을 넘겨 새 탭이나 새 창을 계속 열지 않는다.
+- 여러 쿼리를 실행하거나 조회와 변경을 이어서 수행할 때도 새 탭이나 새 창을 열지 말고, 열어 둔 Metabase 탭 하나에서 SQL 편집기 내용 교체, DB 전환, 페이지 이동으로 반복 사용한다.
 - `cua-driver status`로 daemon을 확인하고, 연결할 수 없으면 제약을 알린다. 다른 접근 수단으로 대체하지 않는다.
 - 로그인은 Google 로그인을 사용하며 계정은 `qodot@indentcorp.com`이다. 이미 로그인되어 있으면 기존 세션을 사용하고, 로그인 화면에서는 해당 Google 계정을 선택한다. 사용자의 인증 조작이 필요한 단계는 요청하고 기다린다.
 - 쿼리를 실행하기 전에 선택한 데이터베이스가 요청 대상인 Spray 또는 Blaster의 운영 DB인지 화면에서 확인한다. DB 표시 이름이나 ID를 추측하지 않는다.
@@ -30,5 +32,5 @@ description: Spray 또는 Blaster 운영 DB 접근이 필요할 때 Metabase에�
 - 결과가 많거나 화면만으로 검증하기 어려우면 Metabase UI에서 CSV를 다운로드하고 파일을 읽어 확인한다. 내려받은 CSV의 로컬 분석에는 파일 도구나 스크립트를 사용할 수 있다. 다운로드 자체는 computer use로 수행한다.
 - 화면의 표시 행 수나 CSV 내보내기 제한을 확인하고, 일부 결과만 확인한 경우 전체 결과로 일반화하지 않는다.
 - 변경 후에는 SELECT로 승인한 대상의 변경 결과를 확인한다.
-- 결과 확인이 끝나면 작업에 사용한 Metabase 탭을 닫는다.
+- 결과 확인이 끝나도 다음 작업에서 같은 탭을 재사용할 수 있도록 작업에 사용한 Metabase 탭을 닫지 않고 유지한다.
 - 보고에는 대상 DB, 실행한 SQL 또는 핵심 조건, 확인된 결과와 필요한 경우 CSV 경로를 포함한다. 오류나 결과 제한으로 확인할 수 없는 부분은 확인 불가라고 밝힌다.
