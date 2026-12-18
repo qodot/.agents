@@ -1,6 +1,6 @@
 ---
 name: pr
-description: 브랜치 생성부터 커밋, 사전 독립 리뷰(현재 모델 서브에이전트와 GLM 5.4), PR 생성, 리뷰 모니터링과 코멘트 해결까지 PR 전체 워크플로에 사용한다. '피알', 'PR 올려줘', '브랜치 따서 PR 만들어줘' 등 PR 작성과 후속 리뷰 대응 요청 시 적용한다.
+description: 브랜치 생성부터 커밋, 사전 독립 리뷰(현재 모델 서브에이전트, 사용자가 qodot일 때 GLM 5.4 추가), PR 생성, 리뷰 모니터링과 코멘트 해결까지 PR 전체 워크플로에 사용한다. '피알', 'PR 올려줘', '브랜치 따서 PR 만들어줘' 등 PR 작성과 후속 리뷰 대응 요청 시 적용한다.
 ---
 
 # PR 워크플로
@@ -31,7 +31,7 @@ PR_CLI=".agents/skills/pr/scripts/pr.sh"
 "$PR_CLI" commit --amend
 ```
 
-- 자동 생성 파일(`bun.lock`, `package-lock.json` 등)을 제외한 추가와 삭제 합산이 100줄 이상이면 커밋이 차단된다.
+- 자동 생성 파일(`bun.lock`, `package-lock.json` 등과 `.gitattributes` 에 `linguist-generated` 로 표시한 파일)을 제외한 추가와 삭제 합산이 100줄 이상이면 커밋이 차단된다.
 - 충돌은 rebase로 해결하고 원격 갱신은 `--force-with-lease`를 사용한다.
 - PR 전체 크기(5커밋 미만, 각 커밋 100줄 미만, 워킹 트리 정리)는 언제든 `"$PR_CLI" check-pr`로 검증할 수 있다.
 
@@ -47,21 +47,21 @@ PR_CLI=".agents/skills/pr/scripts/pr.sh"
 - 임시 디렉터리(`review_dir`)에 `review-input.md`를 만들고 비밀값 패턴을 스캔한다. 탐지되면 실패 종료한다.
 - 스크립트 스캔 외에 고객 데이터, 개인정보, 운영 로그 원문이 섞이지 않았는지 확인한다.
 
-### 3-2. 두 독립 리뷰 병렬 실행
+### 3-2. 독립 리뷰 실행
 
-`review-prep`이 반환한 `review_dir`과 `review_input` 경로로 아래 두 작업을 병렬 실행한다.
+`review-prep`이 반환한 `review_dir`과 `review_input` 경로로 리뷰를 실행한다. 사용자(요청자 또는 브랜치 작성자)가 `qodot`이면 아래 두 작업을 병렬 실행하고, 그 외 사용자는 1번만 실행한다.
 
 1. **현재 모델 서브에이전트 리뷰 (필수)**: 현재 모델(`Model: "inherit"`)로 새 서브에이전트를 실행한다. 이전 대화 맥락이나 작성자 해명을 덧붙이지 않고 `review_input` 파일만 읽고 의도 부합 여부와 결함을 검토하게 한 뒤, 그 결과를 `<review_dir>/subagent-review.md`에 저장한다.
-2. **GLM 5.4 리뷰 (가용 시 자동 실행, 미설치나 미인증 시 자동 스킵)**:
+2. **GLM 5.4 리뷰 (사용자가 `qodot`일 때만 실행, 미설치나 미인증 시 자동 스킵)**:
    ```sh
    "$PR_CLI" review-glm --dir "<review_dir>"
    ```
 
 ### 3-3. 지적 검증, 반영, 리뷰 완료 스탬프
 
-- 두 리뷰 결과를 실제 코드와 대조해 검증한다. 타당한 지적만 수정하고 근거가 틀린 지적은 기각한다.
+- 리뷰 결과를 실제 코드와 대조해 검증한다. 타당한 지적만 수정하고 근거가 틀린 지적은 기각한다.
 - 수정이 발생했다면 `"$PR_CLI" commit` 또는 `--amend`로 반영하고 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 확인한다.
-- 검증을 마치면 아래 명령으로 현재 `HEAD` SHA에 리뷰 완료 스탬프를 기록하고 임시 디렉터리를 자동 삭제한다. `<review_dir>/subagent-review.md`가 비어 있거나 GLM 실행이 `failed` 상태면 스탬프 발급이 차단되며, 리뷰 이후 `HEAD`가 바뀐 경우 최종 diff 비밀값 재스캔을 자동 수행한다.
+- 검증을 마치면 아래 명령으로 현재 `HEAD` SHA에 리뷰 완료 스탬프를 기록하고 임시 디렉터리를 자동 삭제한다. `<review_dir>/subagent-review.md`가 비어 있거나 GLM을 실행한 경우 그 상태가 `failed`이면 스탬프 발급이 차단되며, 리뷰 이후 `HEAD`가 바뀐 경우 최종 diff 비밀값 재스캔을 자동 수행한다.
 
 ```sh
 "$PR_CLI" review-complete --dir "<review_dir>" --note "<검증 및 반영 요약>"

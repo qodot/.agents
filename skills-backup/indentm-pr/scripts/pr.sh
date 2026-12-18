@@ -121,6 +121,11 @@ is_generated_file() {
     bun.lock|bun.lockb|package-lock.json|yarn.lock|pnpm-lock.yaml|Cargo.lock|poetry.lock|uv.lock|Pipfile.lock|composer.lock|Gemfile.lock|go.sum|flake.lock|Podfile.lock|*.min.js|*.min.css|*.pb.go|*.generated.*|*.snap)
       return 0
       ;;
+  esac
+  case "$(git -C "$(git rev-parse --show-toplevel)" check-attr linguist-generated -- "$path")" in
+    *': linguist-generated: true' | *': linguist-generated: set')
+      return 0
+      ;;
     *)
       return 1
       ;;
@@ -610,7 +615,7 @@ cmd_review_complete() {
   done
   [[ -n "$review_dir" && -f "${review_dir}/review-state.json" && -f "${review_dir}/review-input.md" ]] \
     || fail "Invalid review directory (missing review-state.json or review-input.md): ${review_dir}"
-  [[ -n "${note//[$'\t\r\n ']/}" ]] || fail "Provide --note summarizing the subagent + GLM review verification outcome."
+  [[ -n "${note//[$'\t\r\n ']/}" ]] || fail "Provide --note summarizing the review verification outcome."
 
   if [[ -z "$subagent_file" ]]; then
     subagent_file="${review_dir}/subagent-review.md"
@@ -626,9 +631,6 @@ cmd_review_complete() {
   glm_status="$(jq -r '.glm_status' "$state_file")"
   secret_scan="$(jq -r '.secret_scan' "$state_file")"
 
-  if [[ "$glm_status" == "not_requested" ]]; then
-    fail "GLM 5.4 review has not been run yet (glm_status=not_requested). Run 'review-glm --dir ${review_dir}' first so status is 'completed' or 'skipped_unavailable'."
-  fi
   if [[ "$glm_status" == "failed" && "$allow_glm_failure" -eq 0 ]]; then
     fail "GLM 5.4 review failed (see ${review_dir}/glm-error.log). Re-run 'review-glm --dir ${review_dir}' or pass --allow-glm-failure with explanation in --note."
   fi

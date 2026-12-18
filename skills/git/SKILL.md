@@ -1,0 +1,84 @@
+---
+name: git
+description: 브랜치 생성, 커밋, 머지 전 독립 리뷰, 원격 origin/main 직접 머지, 릴리즈 노트 추출과 배포까지 PR 없는 Git 전체 워크플로에 사용한다. 브랜치 생성, 커밋, 머지, 푸시, 배포 요청 시 적용한다.
+---
+
+# Git 워크플로 (PR 없음, origin/main 직접 머지)
+
+모든 결정적 검증과 실행은 `scripts/` 아래 단계별 스크립트로 수행한다. `git commit`, `git merge`, `git push origin main`을 직접 호출해 게이트를 우회하지 않는다. `jq`가 없으면 스크립트가 시작 시 자동 설치한다.
+
+```sh
+GIT_SCRIPTS=".agents/skills/git/scripts"
+[ -d "$GIT_SCRIPTS" ] || GIT_SCRIPTS="$HOME/.agents/skills/git/scripts"
+```
+
+## 1. 브랜치 생성 ([scripts/branch.sh](scripts/branch.sh))
+
+보호 브랜치(`main`, `master` 등)에 직접 커밋하지 않고 항상 작업 브랜치를 생성한다.
+
+```sh
+"$GIT_SCRIPTS/branch.sh" <author> <feature-name> --from-origin
+```
+
+- `{작성자}/{feature-name}` 형식(소문자, 숫자, 하이픈)과 보호 브랜치 차단을 강제한다.
+- 특정 기준 커밋에서 분기할 때는 `--start-point <ref>`를 사용한다.
+
+## 2. 커밋 작성과 정리 ([scripts/commit.sh](scripts/commit.sh))
+
+논리적 책임이 다른 변경은 크기 제한 안에 들더라도 한 커밋에 섞지 않는다.
+
+```sh
+"$GIT_SCRIPTS/commit.sh" -m "<커밋 메시지>"
+# 앞선 커밋에 수정을 합칠 때
+"$GIT_SCRIPTS/commit.sh" --amend
+# 브랜치 전체 커밋 제약 확인
+"$GIT_SCRIPTS/commit.sh" --check-branch
+```
+
+- 보호 브랜치 커밋을 차단하고, 자동 생성 파일(`bun.lock`, `linguist-generated` 등)과 전체 파일 삭제를 제외한 변경이 100줄 이상이면 차단한다.
+- `--check-branch`는 브랜치당 5커밋 미만, 각 커밋 100줄 미만, 내부 머지 커밋 금지, 워킹 트리 정리를 검증한다.
+
+## 3. 머지 전 독립 리뷰 ([scripts/review.sh](scripts/review.sh))
+
+리베이스는 필수가 아니다. 충돌 해소나 최신 `origin/main` 반영이 필요할 때만 [scripts/rebase.sh](scripts/rebase.sh)를 사용한다.
+
+```sh
+"$GIT_SCRIPTS/review.sh" prep --intent "<사용자의 원래 요청과 핵심 요구사항>"
+```
+
+- `review.sh prep`은 브랜치 제약과 민감정보 스캔을 통과해야 `review_dir`과 `review-input.md`를 생성한다.
+- 리뷰 실행:
+  1. **현재 모델 서브에이전트 리뷰 (필수)**: 현재 모델(`Model: "inherit"`)로 새 서브에이전트를 실행해 이전 맥락 없이 `review_input`만 읽고 검토하게 한 뒤 결과를 `<review_dir>/subagent-review.md`에 저장한다.
+  2. **GLM 5.4 리뷰 (사용자가 `qodot`이고 가용할 때 병렬 실행)**:
+     ```sh
+     "$GIT_SCRIPTS/review.sh" glm --dir "<review_dir>"
+     ```
+- 타당한 지적은 수정 후 `"$GIT_SCRIPTS/commit.sh"`로 반영하고 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 통과시킨다.
+- 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다.
+
+```sh
+"$GIT_SCRIPTS/review.sh" complete --dir "<review_dir>" --note "<검증 및 반영 요약>"
+```
+
+## 4. 원격 `origin/main` 머지 ([scripts/merge.sh](scripts/merge.sh))
+
+```sh
+"$GIT_SCRIPTS/merge.sh" --title "<변경 요약 제목>" --body "<배경과 변경 요약>"
+```
+
+- 머지 커밋 제목은 `Merge <org>/<branch>` 형식(예: `Merge indentcorp/devxaitist/cam13-creator-continue-cron-wiring`)으로 자동 강제하며, `--title`과 `--body`는 머지 커밋 본문에 기록한다.
+- 브랜치 제약과 `HEAD` 일치 리뷰 스탬프를 검증한 뒤 작업 브랜치를 `origin`에 푸시하고, GitHub Merges API(`POST /repos/{owner}/{repo}/merges`)로 `origin/main`에 서버 측 3-way 머지를 수행한다.
+- 충돌(`409`)이 발생하면 `rebase.sh`로 충돌을 해소하고 재검증과 리뷰를 거친 뒤 다시 `merge.sh`를 실행한다.
+- 성공하면 원격과 로컬 작업 브랜치를 정리하고 `origin/main` 참조를 갱신한다. `--no-push`이거나 비-GitHub 원격일 때는 로컬 `git merge --no-ff` 폴백을 사용한다.
+
+## 5. 배포와 릴리즈 노트 ([scripts/deploy.sh](scripts/deploy.sh))
+
+PR이 없으므로 릴리즈 노트는 `main`의 머지 커밋(`--merges --first-parent`)에서 추출한다.
+
+```sh
+"$GIT_SCRIPTS/deploy.sh" --notes-only
+"$GIT_SCRIPTS/deploy.sh"
+"$GIT_SCRIPTS/deploy.sh" --tag v1.2.3
+```
+
+- `main`과 `origin/main` 일치 여부, GitHub Actions CI 통과 여부를 검증한다. 전용 배포 스킬(`neospray-deploy`, `neoscan-deploy`)이 있는 저장소는 해당 스킬을 우선 사용한다.
