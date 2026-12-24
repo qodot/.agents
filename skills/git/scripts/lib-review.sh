@@ -34,6 +34,18 @@ scan_secrets_file() {
   printf '%s' "${findings%; }"
 }
 
+scan_secrets_range() {
+  local base_ref="$1" range_file findings
+  range_file="$(mktemp -t git-secret-range-XXXXXX)"
+  if ! git log -p --format=fuller "${base_ref}..HEAD" > "$range_file"; then
+    rm -f "$range_file"
+    fail "Failed to inspect commit range '${base_ref}..HEAD' for secret scan."
+  fi
+  findings="$(scan_secrets_file "$range_file")"
+  rm -f "$range_file"
+  printf '%s' "$findings"
+}
+
 verify_review_stamp() {
   local base_ref="$1"
   local head_sha="$2"

@@ -5,10 +5,11 @@ merge_via_origin_github() {
   local origin_repo="$1"
   local target_base_branch="$2"
   local branch="$3"
-  local merge_subject="$4"
-  local merge_message="$5"
-  local commit_count="$6"
-  local keep_branch="$7"
+  local head_sha="$4"
+  local merge_subject="$5"
+  local merge_message="$6"
+  local commit_count="$7"
+  local keep_branch="$8"
 
   git push -u origin "$branch" >&2 \
     || fail "Failed to push branch '${branch}' to origin. Check remote branch state and retry."
@@ -17,7 +18,7 @@ merge_via_origin_github() {
   api_err="$(mktemp -t git-merge-api-err-XXXXXX)"
   api_out="$(run_gh api "repos/${origin_repo}/merges" -X POST \
     -f base="$target_base_branch" \
-    -f head="$branch" \
+    -f head="$head_sha" \
     -f commit_message="$merge_message" 2>"$api_err")" || api_rc=$?
 
   if (( api_rc != 0 )); then
@@ -45,7 +46,9 @@ merge_via_origin_github() {
 
   local deleted_local="false" deleted_remote="false"
   if [[ "$keep_branch" -eq 0 ]]; then
-    if git push origin --delete "$branch" >&2; then
+    local remote_branch_sha
+    remote_branch_sha="$(git ls-remote origin "refs/heads/${branch}" 2>/dev/null | awk '{print $1}' || true)"
+    if [[ "$remote_branch_sha" == "$head_sha" ]] && git push origin --delete "$branch" >&2; then
       deleted_remote="true"
     fi
     if git show-ref --verify --quiet "refs/heads/${target_base_branch}" && git checkout "$target_base_branch" >/dev/null 2>&1; then

@@ -57,7 +57,7 @@ merge_message="$merge_subject"
 [[ -n "${body//[[:space:]]/}" ]] && merge_message="${merge_message}"$'\n\n'"${body}"
 
 if [[ "$no_push" -eq 0 ]] && has_origin_remote && is_github_origin && [[ -n "$origin_repo" ]]; then
-  merge_via_origin_github "$origin_repo" "$target_base_branch" "$branch" "$merge_subject" "$merge_message" "$commit_count" "$keep_branch"
+  merge_via_origin_github "$origin_repo" "$target_base_branch" "$branch" "$head_sha" "$merge_subject" "$merge_message" "$commit_count" "$keep_branch"
 else
   merge_via_local_noff "$base_ref" "$target_base_branch" "$branch" "$merge_subject" "$title" "$body" "$commit_count" "$keep_branch" "$no_push"
 fi

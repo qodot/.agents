@@ -63,7 +63,7 @@ if [[ "$skip_fetch" -eq 0 ]] && has_origin_remote; then
 fi
 
 ci_status="skipped" ci_runs="[]"
-if [[ "$skip_ci" -eq 0 ]] && has_origin_remote && command -v "$GH_BIN" >/dev/null 2>&1; then
+if [[ "$skip_ci" -eq 0 ]] && has_origin_remote; then
   ci_res="$(check_ci_for_commit "$target_base_branch" "$head_sha")"
   ci_status="$(jq -r '.status' <<<"$ci_res")"
   ci_runs="$(jq -c '.runs' <<<"$ci_res")"

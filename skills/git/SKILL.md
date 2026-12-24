@@ -55,8 +55,9 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
    - 반환된 `session_id`로 `get_session(session_id)` 상태를 확인(`schedule` 활용, 셸 `sleep` 폴링 금지)해 `status`가 `idle`이 되면 `latest_reply`를 `<review_dir>/pado-review.md`에 저장한다.
 
 3. 지적 검증, 반영, 완료 스탬프:
-   - 리뷰 결과를 실제 코드와 대조해 타당한 지적만 수정하고 `"$GIT_SCRIPTS/commit.sh"`로 반영한 뒤 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 통과시킨다.
-   - 재리뷰가 필요하면 수정 커밋을 푸시한 뒤 같은 `session_id`로 `send_message`를 이어서 보낸다.
+   - 리뷰 결과를 실제 코드와 대조해 타당한 지적은 사용자에게 되묻지 않고 스스로 판단해 바로 수정, `"$GIT_SCRIPTS/commit.sh"` 반영, 저장소 검증(린트, 포맷, 타입체크, 테스트) 재통과까지 진행한다. 근거가 틀리거나 환경 차이로 오탐인 지적은 기각한다.
+   - 재리뷰가 필요하면 수정 커밋을 푸시한 뒤 같은 `session_id`로 `send_message`를 이어서 보내고, 확인이 끝날 때까지 자율적으로 반복한다.
+   - 리뷰어 요구가 **사용자의 원래 지시나 의도와 충돌하거나, 원래 범위를 크게 벗어나는 구조 변경이 필요할 때만** 멈추고 충돌 지점과 선택지를 보고한다.
    - 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다.
 
 ```sh
@@ -69,7 +70,7 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
 "$GIT_SCRIPTS/merge.sh" --title "<변경 요약 제목>" --body "<배경과 변경 요약>"
 ```
 
-- 머지 커밋 제목은 `Merge <org>/<branch>` 형식(예: `Merge indentcorp/devxaitist/cam13-creator-continue-cron-wiring`)으로 자동 강제하며, `--title`과 `--body`는 머지 커밋 본문에 기록한다.
+- 머지 커밋 제목은 `Merge <org>/<branch>` 형식(예: `Merge indentcorp/author/feature-name`)으로 자동 강제하며, `--title`과 `--body`는 머지 커밋 본문에 기록한다.
 - 브랜치 제약과 `HEAD` 일치 리뷰 스탬프를 검증한 뒤 작업 브랜치를 `origin`에 푸시하고, GitHub Merges API(`POST /repos/{owner}/{repo}/merges`)로 `origin/main`에 서버 측 3-way 머지를 수행한다.
 - 충돌(`409`)이 발생하면 `rebase.sh`로 충돌을 해소하고 재검증과 리뷰를 거친 뒤 다시 `merge.sh`를 실행한다.
 - 성공하면 원격과 로컬 작업 브랜치를 정리하고 `origin/main` 참조를 갱신한다. `--no-push`이거나 비-GitHub 원격일 때는 로컬 `git merge --no-ff` 폴백을 사용한다.
@@ -84,4 +85,4 @@ PR이 없으므로 릴리즈 노트는 `main`의 머지 커밋(`--merges --first
 "$GIT_SCRIPTS/deploy.sh" --tag v1.2.3
 ```
 
-- `main`과 `origin/main` 일치 여부, GitHub Actions CI 통과 여부를 검증한다. 전용 배포 스킬(`neospray-deploy`, `neoscan-deploy`)이 있는 저장소는 해당 스킬을 우선 사용한다.
+- `main`과 `origin/main` 일치 여부, GitHub Actions CI 통과 여부를 검증한다. 전용 배포 스킬(`deploy` 등)이 있는 저장소는 해당 스킬을 우선 사용한다.

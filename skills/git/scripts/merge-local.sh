@@ -27,6 +27,10 @@ merge_via_local_noff() {
         fail "Local '${target_base_branch}' diverged from '${base_ref}'. Sync '${target_base_branch}' first."
       fi
     fi
+    if [[ "$(git_head_sha)" != "$expected_base_sha" ]]; then
+      git checkout "$branch" >&2 || true
+      fail "Local '${target_base_branch}' is ahead of '${base_ref}'. Push or reset local '${target_base_branch}' before merging."
+    fi
   else
     git checkout -b "$target_base_branch" "$expected_base_sha" >&2 || fail "Failed to create local '${target_base_branch}'."
   fi

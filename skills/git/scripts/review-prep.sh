@@ -14,12 +14,13 @@ cmd_prep() {
     esac
   done
 
-  local base_ref prepared_base_sha branch_info head_sha branch
+  local base_ref prepared_base_sha branch_info head_sha branch repo_root
   base_ref="$(resolve_base_ref "$base")"
   prepared_base_sha="$(git rev-parse "$base_ref" 2>/dev/null)" || fail "Failed to resolve base ref SHA: ${base_ref}"
   branch_info="$(check_branch_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$branch_info")"
   branch="$(jq -r '.branch' <<<"$branch_info")"
+  repo_root="$(git_top_level)"
 
   if [[ -n "$intent_file" ]]; then
     [[ -f "$intent_file" ]] || fail "Intent file not found: ${intent_file}"
@@ -44,12 +45,13 @@ cmd_prep() {
     printf '\n```\n'
   } > "$input_path"
 
-  local findings secret_scan="passed"
+  local findings range_findings secret_scan="passed"
   findings="$(scan_secrets_file "$input_path")"
-  if [[ -n "$findings" ]]; then
+  range_findings="$(scan_secrets_range "$base_ref")"
+  if [[ -n "$findings" || -n "$range_findings" ]]; then
     if [[ "$allow_secrets" -eq 0 ]]; then
       rm -rf "$review_dir"
-      fail "Secret/sensitive pattern detected in review input (${findings}). Remove or redact sensitive data before review."
+      fail "Secret/sensitive pattern detected in review input or commit history (${findings}${findings:+${range_findings:+; }}${range_findings}). Remove or redact sensitive data before review."
     fi
     secret_scan="bypassed"
   fi
@@ -68,7 +70,7 @@ cmd_prep() {
   created_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   state_json="$(jq -n \
     --arg review_dir "$review_dir" --arg review_input "$input_path" \
-    --arg repo_name "$repo_name" --arg branch "$branch" \
+    --arg repo_root "$repo_root" --arg repo_name "$repo_name" --arg branch "$branch" \
     --arg remote_branch "$remote_branch" --arg review_target "$review_target" \
     --argjson pushed "$pushed" \
     --arg base_ref "$base_ref" --arg prepared_base_sha "$prepared_base_sha" \
@@ -77,6 +79,7 @@ cmd_prep() {
     '{
       review_dir: $review_dir,
       review_input: $review_input,
+      repo_root: $repo_root,
       repo_name: $repo_name,
       branch: $branch,
       remote_branch: $remote_branch,
