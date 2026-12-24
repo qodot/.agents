@@ -61,42 +61,35 @@ resolve_local_ci_command() {
     fi
     return 0
   fi
-  if [[ -f "${top}/mix.exs" ]]; then
-    local aliases_block
-    aliases_block="$(awk '
-      {
-        line = $0
-        sub(/#.*/, "", line)
-        if (!mode) {
-          if (line ~ /^[[:space:]]*defp?[[:space:]]+aliases([[:space:],(]|$)/) {
-            if (line ~ /,?[[:space:]]*do:[[:space:]]*\[/) mode = "kw"
-            else mode = "fn"
-          } else if (match(line, /(^|[[,[:space:]])aliases[[:space:]]*:[[:space:]]*\[/)) {
-            mode = "kw"
-            line = substr(line, RSTART)
-          }
-        }
-        if (mode) {
-          print line
-          if (mode == "kw") {
-            for (i = 1; i <= length(line); i++) {
-              c = substr(line, i, 1)
-              if (c == "[") { depth++; saw_bracket = 1 }
-              else if (c == "]") { depth-- }
-            }
-            if (saw_bracket && depth <= 0) exit
-          } else if (line ~ /^[[:space:]]*end[[:space:]]*$/) {
-            exit
-          }
-        }
-      }
-    ' "${top}/mix.exs")"
-    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?ci[[:space:]]*:' <<<"$aliases_block"; then
-      printf 'mix ci'
-      return 0
-    fi
-    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?precommit[[:space:]]*:' <<<"$aliases_block"; then
-      printf 'mix precommit'
+  if [[ -f "${top}/mix.exs" ]] && command -v elixir >/dev/null 2>&1; then
+    local mix_alias
+    mix_alias="$(elixir -e '
+      path = System.argv() |> hd()
+      with {:ok, ast} <- File.read!(path) |> Code.string_to_quoted() do
+        {_, blocks} =
+          Macro.prewalk(ast, [], fn
+            {d, _, [{:aliases, _, a}, kw]} = node, acc
+            when d in [:def, :defp] and a in [nil, []] and is_list(kw) ->
+              {node, [Keyword.get(kw, :do) | acc]}
+            {:aliases, list} = node, acc when is_list(list) ->
+              {node, [list | acc]}
+            node, acc ->
+              {node, acc}
+          end)
+        {_, keys} =
+          Macro.prewalk(blocks, MapSet.new(), fn
+            {k, _} = node, acc when k in [:ci, :precommit] -> {node, MapSet.put(acc, k)}
+            node, acc -> {node, acc}
+          end)
+        cond do
+          MapSet.member?(keys, :ci) -> IO.write("mix ci")
+          MapSet.member?(keys, :precommit) -> IO.write("mix precommit")
+          true -> :ok
+        end
+      end
+    ' "${top}/mix.exs" 2>/dev/null || true)"
+    if [[ -n "$mix_alias" ]]; then
+      printf '%s' "$mix_alias"
       return 0
     fi
   fi
