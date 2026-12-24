@@ -2,7 +2,7 @@
 # Pre-merge review completion helper (`review.sh complete`).
 
 cmd_complete() {
-  local review_dir="" note="" review_file="" profile_id="" session_id="" allow_no_session=0 allow_secrets=0 skip_ci=0 keep_dir=0
+  local review_dir="" note="" review_file="" profile_id="" session_id="" allow_no_session=0 allow_secrets=0 keep_dir=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --dir) require_arg "$1" $#; review_dir="$2"; shift 2 ;;
@@ -12,7 +12,6 @@ cmd_complete() {
       --session-id) require_arg "$1" $#; session_id="$2"; shift 2 ;;
       --allow-no-session) allow_no_session=1; shift ;;
       --allow-secret-matches) allow_secrets=1; shift ;;
-      --skip-ci) skip_ci=1; shift ;;
       --keep-dir) keep_dir=1; shift ;;
       *) fail "Unknown option for review.sh complete: $1" ;;
     esac
@@ -65,27 +64,27 @@ cmd_complete() {
     fi
   fi
 
-  local ci_status="skipped" ci_cmd=""
-  if [[ "$skip_ci" -eq 0 ]]; then
-    ci_cmd="$(resolve_local_ci_command)"
-    if [[ -n "$ci_cmd" ]]; then
-      run_local_ci "$ci_cmd"
-      ci_status="passed"
-    else
-      ci_status="no_ci_script"
-    fi
+  local ci_cmd ci_label ci_status="passed"
+  ci_cmd="$(resolve_local_ci_command)"
+  [[ -n "$ci_cmd" ]] || fail "No local CI command detected (package.json scripts.ci, mix.exs ci alias, or Makefile ci target). Set CI_CMD explicitly."
+  if [[ -n "${CI_CMD:-}" ]]; then
+    ci_label="CI_CMD"
+  else
+    ci_label="$ci_cmd"
   fi
+  sp="$(stamp_path)"
+  rm -f "$sp"
+  run_local_ci "$ci_cmd" "$ci_label"
 
   verified_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
-  sp="$(stamp_path)"
   stamp_json="$(jq -n \
     --arg head_sha "$head_sha" --arg prepared_head_sha "$prepared_head" \
     --arg base_ref "$base_ref" --arg base_sha "$base_sha" \
     --arg branch "$branch" --arg review_target "$review_target" \
     --arg pado_profile_id "$profile_id" --arg pado_session_id "$session_id" \
     --arg secret_scan "$secret_scan" --arg ci_status "$ci_status" \
-    --arg ci_command "$ci_cmd" --arg note "$note" --arg verified_at "$verified_at" \
-    '{head_sha: $head_sha, prepared_head_sha: $prepared_head_sha, base_ref: $base_ref, base_sha: $base_sha, branch: $branch, review_target: $review_target, pado_profile_id: (if $pado_profile_id == "" then null else $pado_profile_id end), pado_session_id: (if $pado_session_id == "" then null else $pado_session_id end), secret_scan: $secret_scan, ci_status: $ci_status, ci_command: (if $ci_command == "" then null else $ci_command end), note: $note, verified_at: $verified_at}')"
+    --arg ci_command "$ci_label" --arg note "$note" --arg verified_at "$verified_at" \
+    '{head_sha: $head_sha, prepared_head_sha: $prepared_head_sha, base_ref: $base_ref, base_sha: $base_sha, branch: $branch, review_target: $review_target, pado_profile_id: (if $pado_profile_id == "" then null else $pado_profile_id end), pado_session_id: (if $pado_session_id == "" then null else $pado_session_id end), secret_scan: $secret_scan, ci_status: $ci_status, ci_command: $ci_command, note: $note, verified_at: $verified_at}')"
   printf '%s\n' "$stamp_json" > "$sp"
 
   if [[ "$keep_dir" -eq 0 ]]; then

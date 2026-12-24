@@ -61,7 +61,7 @@ resolve_local_ci_command() {
     fi
     return 0
   fi
-  if [[ -f "${top}/mix.exs" ]] && grep -Eq 'ci[[:space:]]*:' "${top}/mix.exs"; then
+  if [[ -f "${top}/mix.exs" ]] && grep -Eq '^[[:space:]]*ci[[:space:]]*:' "${top}/mix.exs"; then
     printf 'mix ci'
     return 0
   fi
@@ -73,22 +73,23 @@ resolve_local_ci_command() {
 }
 
 run_local_ci() {
-  local cmd="$1" top
+  local cmd="$1" label="${2:-local CI}" top
   top="$(git_top_level)"
   (cd "$top" && bash -lc "$cmd" >&2) \
-    || fail "Local CI failed (${cmd}). Fix CI failures before completing review."
+    || fail "Local CI failed (${label}). Fix CI failures before completing review."
 }
 
 verify_review_stamp() {
   local base_ref="$1"
   local head_sha="$2"
   local branch="${3:-}"
-  local sp stamp_head stamp_base stamp_branch
+  local sp stamp_head stamp_base stamp_branch stamp_ci
   sp="$(stamp_path)"
   [[ -f "$sp" ]] || fail "Pre-merge review stamp not found. Run 'review.sh prep', complete Pado MCP review, and run 'review.sh complete' first."
   stamp_head="$(jq -r '.head_sha // ""' "$sp")"
   stamp_base="$(jq -r '.base_ref // ""' "$sp")"
   stamp_branch="$(jq -r '.branch // ""' "$sp")"
+  stamp_ci="$(jq -r '.ci_status // ""' "$sp")"
   if [[ "$stamp_head" != "$head_sha" ]]; then
     fail "Review stamp HEAD (${stamp_head}) does not match current HEAD (${head_sha}). Re-run review verification for the latest commits."
   fi
@@ -97,6 +98,9 @@ verify_review_stamp() {
   fi
   if [[ -n "$branch" && "$stamp_branch" != "$branch" ]]; then
     fail "Review stamp branch (${stamp_branch}) does not match current branch (${branch})."
+  fi
+  if [[ "$stamp_ci" != "passed" ]]; then
+    fail "Review stamp CI status is '${stamp_ci:-missing}' (expected 'passed'). Re-run 'review.sh complete' so local CI passes."
   fi
   cat "$sp"
 }
