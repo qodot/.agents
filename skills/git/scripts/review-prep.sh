@@ -71,11 +71,25 @@ cmd_prep() {
   else
     ci_label="$ci_cmd"
   fi
-  local top
+  local top sp
   top="$(git_top_level)"
+  sp="$(stamp_path)"
+  rm -f "$sp"
   if ! (cd "$top" && bash -o pipefail -lc "$ci_cmd" >&2); then
     rm -rf "$review_dir"
     fail "Local CI failed (${ci_label}). Fix CI failures before pushing or requesting review."
+  fi
+
+  local post_ci_branch post_ci_head
+  post_ci_branch="$(git_current_branch)"
+  post_ci_head="$(git_head_sha)"
+  if [[ "$post_ci_branch" != "$branch" || "$post_ci_head" != "$head_sha" ]]; then
+    rm -rf "$review_dir"
+    fail "Branch or HEAD changed during local CI (expected ${branch}@${head_sha:0:10}, got ${post_ci_branch}@${post_ci_head:0:10}). Re-run 'review.sh prep'."
+  fi
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    rm -rf "$review_dir"
+    fail "Tracked working tree changed during local CI. Commit or revert changes and re-run 'review.sh prep'."
   fi
 
   local repo_name remote_branch review_target pushed="false"
@@ -83,7 +97,7 @@ cmd_prep() {
   remote_branch="origin/${branch}"
   review_target="${repo_name}/${remote_branch}"
   if [[ "$no_push" -eq 0 ]] && has_origin_remote; then
-    git push --force-with-lease -u origin "$branch" >&2 \
+    git push --force-with-lease -u origin "${head_sha}:refs/heads/${branch}" >&2 \
       || fail "Failed to push branch '${branch}' to origin for Pado review."
     pushed="true"
   fi
