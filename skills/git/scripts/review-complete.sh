@@ -48,6 +48,9 @@ cmd_complete() {
   fi
 
   if [[ "$head_sha" != "$prepared_head" ]]; then
+    if ! git merge-base --is-ancestor "$prepared_head" "$head_sha" 2>/dev/null; then
+      fail "HEAD (${head_sha:0:10}) is not a descendant of prepared review HEAD (${prepared_head:0:10}). Re-run 'review.sh prep' after history rewrite."
+    fi
     local rescan_findings
     rescan_findings="$(scan_secrets_range "$base_ref")"
     [[ -z "$rescan_findings" ]] || fail "Secret/sensitive pattern detected in updated HEAD commit history (${rescan_findings})."

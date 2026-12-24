@@ -49,16 +49,21 @@ scan_secrets_range() {
 verify_review_stamp() {
   local base_ref="$1"
   local head_sha="$2"
-  local sp stamp_head stamp_base
+  local branch="${3:-}"
+  local sp stamp_head stamp_base stamp_branch
   sp="$(stamp_path)"
   [[ -f "$sp" ]] || fail "Pre-merge review stamp not found. Run 'review.sh prep', complete Pado MCP review, and run 'review.sh complete' first."
   stamp_head="$(jq -r '.head_sha // ""' "$sp")"
   stamp_base="$(jq -r '.base_ref // ""' "$sp")"
+  stamp_branch="$(jq -r '.branch // ""' "$sp")"
   if [[ "$stamp_head" != "$head_sha" ]]; then
     fail "Review stamp HEAD (${stamp_head}) does not match current HEAD (${head_sha}). Re-run review verification for the latest commits."
   fi
   if [[ "$stamp_base" != "$base_ref" ]]; then
     fail "Review stamp base_ref (${stamp_base}) does not match requested base (${base_ref})."
+  fi
+  if [[ -n "$branch" && "$stamp_branch" != "$branch" ]]; then
+    fail "Review stamp branch (${stamp_branch}) does not match current branch (${branch})."
   fi
   cat "$sp"
 }

@@ -42,7 +42,7 @@ head_sha="$(jq -r '.head_sha' <<<"$branch_info")"
 branch="$(jq -r '.branch' <<<"$branch_info")"
 commit_count="$(jq -r '.commit_count' <<<"$branch_info")"
 
-verify_review_stamp "$base_ref" "$head_sha" >/dev/null
+verify_review_stamp "$base_ref" "$head_sha" "$branch" >/dev/null
 
 origin_owner="$(resolve_origin_owner)"
 origin_repo="$(resolve_origin_repo)"
