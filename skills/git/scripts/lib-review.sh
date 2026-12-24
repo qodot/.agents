@@ -62,11 +62,13 @@ resolve_local_ci_command() {
     return 0
   fi
   if [[ -f "${top}/mix.exs" ]]; then
-    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?ci[[:space:]]*:' "${top}/mix.exs"; then
+    local aliases_block
+    aliases_block="$(awk '/^[[:space:]]*defp?[[:space:]]+aliases([[:space:],(]|$)/{in_b=1} in_b{print} in_b && (/,?[[:space:]]*do:/ || /^[[:space:]]*end[[:space:]]*$/){exit}' "${top}/mix.exs")"
+    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?ci[[:space:]]*:' <<<"$aliases_block"; then
       printf 'mix ci'
       return 0
     fi
-    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?precommit[[:space:]]*:' "${top}/mix.exs"; then
+    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?precommit[[:space:]]*:' <<<"$aliases_block"; then
       printf 'mix precommit'
       return 0
     fi

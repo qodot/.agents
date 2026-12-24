@@ -64,7 +64,7 @@ cmd_prep() {
   ci_cmd="$(resolve_local_ci_command)"
   if [[ -z "${ci_cmd//[[:space:]]/}" ]]; then
     rm -rf "$review_dir"
-    fail "No local CI command detected (package.json scripts.ci, mix.exs ci alias, or Makefile ci target). Set CI_CMD explicitly."
+    fail "No local CI command detected (package.json scripts.ci, mix.exs ci or precommit alias, or Makefile ci target). Set CI_CMD explicitly."
   fi
   if [[ -n "${CI_CMD:-}" ]]; then
     ci_label="CI_CMD"

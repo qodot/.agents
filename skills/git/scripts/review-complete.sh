@@ -76,7 +76,7 @@ cmd_complete() {
       fail "CI_CMD is set but empty/whitespace. Provide a valid command or unset CI_CMD."
     fi
     ci_cmd="$(resolve_local_ci_command)"
-    [[ -n "${ci_cmd//[[:space:]]/}" ]] || fail "No local CI command detected (package.json scripts.ci, mix.exs ci alias, or Makefile ci target). Set CI_CMD explicitly."
+    [[ -n "${ci_cmd//[[:space:]]/}" ]] || fail "No local CI command detected (package.json scripts.ci, mix.exs ci or precommit alias, or Makefile ci target). Set CI_CMD explicitly."
     if [[ -n "${CI_CMD:-}" ]]; then
       ci_label="CI_CMD"
     else
