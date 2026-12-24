@@ -61,9 +61,15 @@ resolve_local_ci_command() {
     fi
     return 0
   fi
-  if [[ -f "${top}/mix.exs" ]] && grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?ci[[:space:]]*:' "${top}/mix.exs"; then
-    printf 'mix ci'
-    return 0
+  if [[ -f "${top}/mix.exs" ]]; then
+    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?ci[[:space:]]*:' "${top}/mix.exs"; then
+      printf 'mix ci'
+      return 0
+    fi
+    if grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?precommit[[:space:]]*:' "${top}/mix.exs"; then
+      printf 'mix precommit'
+      return 0
+    fi
   fi
   if [[ -f "${top}/Makefile" ]] && grep -Eq '^ci[[:space:]]*:' "${top}/Makefile"; then
     printf 'make ci'

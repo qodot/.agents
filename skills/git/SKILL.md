@@ -48,7 +48,7 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
    ```sh
    "$GIT_SCRIPTS/review.sh" prep --intent "<사용자의 원래 요청과 핵심 요구사항>"
    ```
-   - 브랜치 제약, 민감정보 스캔, **로컬 `ci` 명령(예: `bun run ci`, `mix ci`, `make ci` 또는 `CI_CMD`) 통과 후** 현재 작업 브랜치를 `origin`에 자동 푸시(`--force-with-lease`)하고, `review_dir`과 `review_target`(`<레포명>/origin/<브랜치명>`, 예: `indentm/origin/my-branch-to-review`)을 반환한다. CI가 실패하면 푸시와 리뷰 요청이 차단된다.
+   - 브랜치 제약, 민감정보 스캔, **로컬 `ci` 명령(예: `bun run ci`, `mix precommit`, `mix ci`, `make ci` 또는 `CI_CMD`) 통과 후** 현재 작업 브랜치를 `origin`에 자동 푸시(`--force-with-lease`)하고, `review_dir`과 `review_target`(`<레포명>/origin/<브랜치명>`, 예: `indentm/origin/my-branch-to-review`)을 반환한다. CI가 실패하면 푸시와 리뷰 요청이 차단된다.
    - 원격 푸시 없이 준비만 할 때는 `--no-push`를 붙인다.
 
 2. Pado MCP(`pado`) 코드 리뷰 요청:
