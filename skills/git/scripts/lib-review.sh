@@ -67,20 +67,27 @@ resolve_local_ci_command() {
       {
         line = $0
         sub(/#.*/, "", line)
-        if (!in_aliases) {
-          if (line ~ /^[[:space:]]*defp?[[:space:]]+aliases([[:space:],(]|$)/ || line ~ /^[[:space:]]*aliases[[:space:]]*:[[:space:]]*\[/) {
-            in_aliases = 1
+        if (!mode) {
+          if (line ~ /^[[:space:]]*defp?[[:space:]]+aliases([[:space:],(]|$)/) {
+            if (line ~ /,?[[:space:]]*do:[[:space:]]*\[/) mode = "kw"
+            else mode = "fn"
+          } else if (match(line, /(^|[[,[:space:]])aliases[[:space:]]*:[[:space:]]*\[/)) {
+            mode = "kw"
+            line = substr(line, RSTART)
           }
         }
-        if (in_aliases) {
+        if (mode) {
           print line
-          for (i = 1; i <= length(line); i++) {
-            c = substr(line, i, 1)
-            if (c == "[") { depth++; saw_bracket = 1 }
-            else if (c == "]") { depth-- }
+          if (mode == "kw") {
+            for (i = 1; i <= length(line); i++) {
+              c = substr(line, i, 1)
+              if (c == "[") { depth++; saw_bracket = 1 }
+              else if (c == "]") { depth-- }
+            }
+            if (saw_bracket && depth <= 0) exit
+          } else if (line ~ /^[[:space:]]*end[[:space:]]*$/) {
+            exit
           }
-          if (saw_bracket && depth <= 0) exit
-          if (!saw_bracket && line ~ /^[[:space:]]*end[[:space:]]*$/) exit
         }
       }
     ' "${top}/mix.exs")"
