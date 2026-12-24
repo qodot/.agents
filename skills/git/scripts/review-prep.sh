@@ -56,6 +56,28 @@ cmd_prep() {
     secret_scan="bypassed"
   fi
 
+  local ci_cmd ci_label ci_status="passed"
+  if [[ "${CI_CMD+x}" == "x" && -z "${CI_CMD//[[:space:]]/}" ]]; then
+    rm -rf "$review_dir"
+    fail "CI_CMD is set but empty/whitespace. Provide a valid command or unset CI_CMD."
+  fi
+  ci_cmd="$(resolve_local_ci_command)"
+  if [[ -z "${ci_cmd//[[:space:]]/}" ]]; then
+    rm -rf "$review_dir"
+    fail "No local CI command detected (package.json scripts.ci, mix.exs ci alias, or Makefile ci target). Set CI_CMD explicitly."
+  fi
+  if [[ -n "${CI_CMD:-}" ]]; then
+    ci_label="CI_CMD"
+  else
+    ci_label="$ci_cmd"
+  fi
+  local top
+  top="$(git_top_level)"
+  if ! (cd "$top" && bash -o pipefail -lc "$ci_cmd" >&2); then
+    rm -rf "$review_dir"
+    fail "Local CI failed (${ci_label}). Fix CI failures before pushing or requesting review."
+  fi
+
   local repo_name remote_branch review_target pushed="false"
   repo_name="$(resolve_repo_name)"
   remote_branch="origin/${branch}"
@@ -75,6 +97,7 @@ cmd_prep() {
     --argjson pushed "$pushed" \
     --arg base_ref "$base_ref" --arg prepared_base_sha "$prepared_base_sha" \
     --arg prepared_head_sha "$head_sha" --arg secret_scan "$secret_scan" \
+    --arg ci_status "$ci_status" --arg ci_command "$ci_label" \
     --arg created_at "$created_at" \
     '{
       review_dir: $review_dir,
@@ -89,6 +112,8 @@ cmd_prep() {
       prepared_base_sha: $prepared_base_sha,
       prepared_head_sha: $prepared_head_sha,
       secret_scan: $secret_scan,
+      ci_status: $ci_status,
+      ci_command: $ci_command,
       created_at: $created_at
     }')"
   printf '%s\n' "$state_json" > "${review_dir}/review-state.json"

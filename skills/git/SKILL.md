@@ -48,7 +48,7 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
    ```sh
    "$GIT_SCRIPTS/review.sh" prep --intent "<사용자의 원래 요청과 핵심 요구사항>"
    ```
-   - 브랜치 제약과 민감정보 스캔을 통과한 뒤 현재 작업 브랜치를 `origin`에 자동 푸시(`--force-with-lease`)하고, `review_dir`과 `review_target`(`<레포명>/origin/<브랜치명>`, 예: `indentm/origin/my-branch-to-review`)을 반환한다.
+   - 브랜치 제약, 민감정보 스캔, **로컬 `ci` 명령(예: `bun run ci`, `mix ci`, `make ci` 또는 `CI_CMD`) 통과 후** 현재 작업 브랜치를 `origin`에 자동 푸시(`--force-with-lease`)하고, `review_dir`과 `review_target`(`<레포명>/origin/<브랜치명>`, 예: `indentm/origin/my-branch-to-review`)을 반환한다. CI가 실패하면 푸시와 리뷰 요청이 차단된다.
    - 원격 푸시 없이 준비만 할 때는 `--no-push`를 붙인다.
 
 2. Pado MCP(`pado`) 코드 리뷰 요청:
@@ -60,7 +60,7 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
    - 리뷰 결과를 실제 코드와 대조해 타당한 지적은 사용자에게 되묻지 않고 스스로 판단해 바로 수정, `"$GIT_SCRIPTS/commit.sh"` 반영, 저장소 검증(린트, 포맷, 타입체크, 테스트) 재통과까지 진행한다. 근거가 틀리거나 환경 차이로 오탐인 지적은 기각한다.
    - 재리뷰가 필요하면 수정 커밋을 푸시한 뒤 같은 `session_id`로 `send_message`를 이어서 보내고, 확인이 끝날 때까지 자율적으로 반복한다.
    - 리뷰어 요구가 **사용자의 원래 지시나 의도와 충돌하거나, 원래 범위를 크게 벗어나는 구조 변경이 필요할 때만** 멈추고 충돌 지점과 선택지를 보고한다.
-   - 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다. 이때 저장소 로컬 `ci` 명령(예: `bun run ci`, `mix ci`, `make ci` 또는 `CI_CMD`)을 자동 실행하고, 실패하면 스탬프 발급과 머지를 차단한다.
+   - 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다. 리뷰 이후 추가 수정 커밋으로 `HEAD`가 바뀌었으면 `review.sh complete`가 로컬 `ci`를 재실행하고, `HEAD`가 그대로면 `prep`에서 통과한 CI 결과를 그대로 사용한다.
 
 ```sh
 "$GIT_SCRIPTS/review.sh" complete --dir "<review_dir>" --profile-id "<profile_id>" --session-id "<session_id>" --note "<검증 및 반영 요약>"

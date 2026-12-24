@@ -26,13 +26,15 @@ cmd_complete() {
   [[ -s "$review_file" ]] || fail "Required Pado review output not found or empty: ${review_file}."
 
   local state_file="${review_dir}/review-state.json"
-  local base_ref prepared_head prepared_branch prepared_repo_root review_target secret_scan
+  local base_ref prepared_head prepared_branch prepared_repo_root review_target secret_scan prepared_ci_status prepared_ci_command
   base_ref="$(jq -r '.base_ref' "$state_file")"
   prepared_head="$(jq -r '.prepared_head_sha' "$state_file")"
   prepared_branch="$(jq -r '.branch // ""' "$state_file")"
   prepared_repo_root="$(jq -r '.repo_root // ""' "$state_file")"
   review_target="$(jq -r '.review_target // ""' "$state_file")"
   secret_scan="$(jq -r '.secret_scan' "$state_file")"
+  prepared_ci_status="$(jq -r '.ci_status // ""' "$state_file")"
+  prepared_ci_command="$(jq -r '.ci_command // ""' "$state_file")"
 
   local branch_info head_sha base_sha branch repo_root verified_at sp stamp_json cleaned="false"
   branch_info="$(check_branch_constraints "$base_ref")"
@@ -65,19 +67,23 @@ cmd_complete() {
   fi
 
   local ci_cmd ci_label ci_status="passed"
-  if [[ "${CI_CMD+x}" == "x" && -z "${CI_CMD//[[:space:]]/}" ]]; then
-    fail "CI_CMD is set but empty/whitespace. Provide a valid command or unset CI_CMD."
-  fi
-  ci_cmd="$(resolve_local_ci_command)"
-  [[ -n "${ci_cmd//[[:space:]]/}" ]] || fail "No local CI command detected (package.json scripts.ci, mix.exs ci alias, or Makefile ci target). Set CI_CMD explicitly."
-  if [[ -n "${CI_CMD:-}" ]]; then
-    ci_label="CI_CMD"
-  else
-    ci_label="$ci_cmd"
-  fi
   sp="$(stamp_path)"
   rm -f "$sp"
-  run_local_ci "$ci_cmd" "$ci_label"
+  if [[ "$head_sha" == "$prepared_head" && "$prepared_ci_status" == "passed" && -n "$prepared_ci_command" ]]; then
+    ci_label="$prepared_ci_command"
+  else
+    if [[ "${CI_CMD+x}" == "x" && -z "${CI_CMD//[[:space:]]/}" ]]; then
+      fail "CI_CMD is set but empty/whitespace. Provide a valid command or unset CI_CMD."
+    fi
+    ci_cmd="$(resolve_local_ci_command)"
+    [[ -n "${ci_cmd//[[:space:]]/}" ]] || fail "No local CI command detected (package.json scripts.ci, mix.exs ci alias, or Makefile ci target). Set CI_CMD explicitly."
+    if [[ -n "${CI_CMD:-}" ]]; then
+      ci_label="CI_CMD"
+    else
+      ci_label="$ci_cmd"
+    fi
+    run_local_ci "$ci_cmd" "$ci_label"
+  fi
 
   verified_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   stamp_json="$(jq -n \
