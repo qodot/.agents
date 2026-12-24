@@ -47,7 +47,7 @@ scan_secrets_range() {
 }
 
 resolve_local_ci_command() {
-  if [[ -n "${CI_CMD:-}" ]]; then
+  if [[ -n "${CI_CMD:-}" && -n "${CI_CMD//[[:space:]]/}" ]]; then
     printf '%s' "$CI_CMD"
     return 0
   fi
@@ -61,7 +61,7 @@ resolve_local_ci_command() {
     fi
     return 0
   fi
-  if [[ -f "${top}/mix.exs" ]] && grep -Eq '^[[:space:]]*ci[[:space:]]*:' "${top}/mix.exs"; then
+  if [[ -f "${top}/mix.exs" ]] && grep -Eq '^[[:space:]]*([^#]*[[,[:space:]])?ci[[:space:]]*:' "${top}/mix.exs"; then
     printf 'mix ci'
     return 0
   fi
@@ -75,7 +75,7 @@ resolve_local_ci_command() {
 run_local_ci() {
   local cmd="$1" label="${2:-local CI}" top
   top="$(git_top_level)"
-  (cd "$top" && bash -lc "$cmd" >&2) \
+  (cd "$top" && bash -o pipefail -lc "$cmd" >&2) \
     || fail "Local CI failed (${label}). Fix CI failures before completing review."
 }
 
