@@ -56,6 +56,16 @@ resolve_origin_owner() {
   printf '%s\n' "${repo%%/*}"
 }
 
+resolve_repo_name() {
+  local repo
+  repo="$(resolve_origin_repo)"
+  if [[ -n "$repo" ]]; then
+    printf '%s\n' "${repo##*/}"
+  else
+    basename "$(git_top_level)"
+  fi
+}
+
 is_github_origin() {
   local url
   url="$(git remote get-url origin 2>/dev/null || true)"

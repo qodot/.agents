@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Secret scanning, GLM review runner, and review stamp verification helpers.
+# Secret scanning and review stamp verification helpers.
 
 scan_secrets_file() {
   local file="$1" findings=""
@@ -34,48 +34,12 @@ scan_secrets_file() {
   printf '%s' "${findings%; }"
 }
 
-glm_available() {
-  command -v pi >/dev/null 2>&1 || return 1
-  local models
-  models="$(pi --list-models 2>/dev/null || true)"
-  grep -Eq '^zai[[:space:]]+glm-5\.4([[:space:]]|$)' <<<"$models" || return 1
-  pi auth check --no-refresh --model zai/glm-5.4 >/dev/null 2>&1 || return 1
-  return 0
-}
-
-run_glm_for_dir() {
-  local review_dir="$1"
-  review_dir="$(cd -- "$review_dir" 2>/dev/null && pwd)" || fail "Invalid review directory: $1"
-  local input_path="${review_dir}/review-input.md"
-  local output_path="${review_dir}/glm-review.md"
-  local err_path="${review_dir}/glm-error.log"
-  [[ -f "$input_path" ]] || fail "review-input.md not found in ${review_dir}"
-
-  if ! glm_available; then
-    printf 'skipped_unavailable\n'
-    return 0
-  fi
-
-  if (
-    cd "$review_dir" && \
-    pi --print --no-session --no-tools --no-extensions --no-mcp \
-      --no-skills --no-prompt-templates --no-context-files \
-      --model zai/glm-5.4 --thinking low < "$input_path" > "$output_path" 2> "$err_path"
-  ); then
-    rm -f "$err_path"
-    printf 'completed\n'
-  else
-    rm -f "$output_path"
-    printf 'failed\n'
-  fi
-}
-
 verify_review_stamp() {
   local base_ref="$1"
   local head_sha="$2"
   local sp stamp_head stamp_base
   sp="$(stamp_path)"
-  [[ -f "$sp" ]] || fail "Pre-merge review stamp not found. Run 'review.sh prep', complete subagent review, and run 'review.sh complete' first."
+  [[ -f "$sp" ]] || fail "Pre-merge review stamp not found. Run 'review.sh prep', complete Pado MCP review, and run 'review.sh complete' first."
   stamp_head="$(jq -r '.head_sha // ""' "$sp")"
   stamp_base="$(jq -r '.base_ref // ""' "$sp")"
   if [[ "$stamp_head" != "$head_sha" ]]; then

@@ -2,23 +2,24 @@
 # Pre-merge review preparation helper (`review.sh prep`).
 
 cmd_prep() {
-  local intent="" intent_file="" base="" run_glm=0 allow_secrets=0
+  local intent="" intent_file="" base="" no_push=0 allow_secrets=0
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --intent) require_arg "$1" $#; intent="$2"; shift 2 ;;
       --intent-file) require_arg "$1" $#; intent_file="$2"; shift 2 ;;
       --base) require_arg "$1" $#; base="$2"; shift 2 ;;
-      --run-glm) run_glm=1; shift ;;
+      --no-push) no_push=1; shift ;;
       --allow-secret-matches) allow_secrets=1; shift ;;
       *) fail "Unknown option for review.sh prep: $1" ;;
     esac
   done
 
-  local base_ref prepared_base_sha branch_info head_sha
+  local base_ref prepared_base_sha branch_info head_sha branch
   base_ref="$(resolve_base_ref "$base")"
   prepared_base_sha="$(git rev-parse "$base_ref" 2>/dev/null)" || fail "Failed to resolve base ref SHA: ${base_ref}"
   branch_info="$(check_branch_constraints "$base_ref")"
   head_sha="$(jq -r '.head_sha' <<<"$branch_info")"
+  branch="$(jq -r '.branch' <<<"$branch_info")"
 
   if [[ -n "$intent_file" ]]; then
     [[ -f "$intent_file" ]] || fail "Intent file not found: ${intent_file}"
@@ -53,25 +54,34 @@ cmd_prep() {
     secret_scan="bypassed"
   fi
 
-  local glm_status="not_requested" glm_review=""
-  if [[ "$run_glm" -eq 1 ]]; then
-    glm_status="$(run_glm_for_dir "$review_dir")"
-    [[ "$glm_status" == "completed" ]] && glm_review="${review_dir}/glm-review.md"
+  local repo_name remote_branch review_target pushed="false"
+  repo_name="$(resolve_repo_name)"
+  remote_branch="origin/${branch}"
+  review_target="${repo_name}/${remote_branch}"
+  if [[ "$no_push" -eq 0 ]] && has_origin_remote; then
+    git push --force-with-lease -u origin "$branch" >&2 \
+      || fail "Failed to push branch '${branch}' to origin for Pado review."
+    pushed="true"
   fi
 
   local created_at state_json
   created_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   state_json="$(jq -n \
     --arg review_dir "$review_dir" --arg review_input "$input_path" \
-    --arg glm_review "$glm_review" --arg glm_status "$glm_status" \
+    --arg repo_name "$repo_name" --arg branch "$branch" \
+    --arg remote_branch "$remote_branch" --arg review_target "$review_target" \
+    --argjson pushed "$pushed" \
     --arg base_ref "$base_ref" --arg prepared_base_sha "$prepared_base_sha" \
     --arg prepared_head_sha "$head_sha" --arg secret_scan "$secret_scan" \
     --arg created_at "$created_at" \
     '{
       review_dir: $review_dir,
       review_input: $review_input,
-      glm_review: (if $glm_review == "" then null else $glm_review end),
-      glm_status: $glm_status,
+      repo_name: $repo_name,
+      branch: $branch,
+      remote_branch: $remote_branch,
+      review_target: $review_target,
+      pushed: $pushed,
       base_ref: $base_ref,
       prepared_base_sha: $prepared_base_sha,
       prepared_head_sha: $prepared_head_sha,

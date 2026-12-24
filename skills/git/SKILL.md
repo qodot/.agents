@@ -42,22 +42,25 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
 
 리베이스는 필수가 아니다. 충돌 해소나 최신 `origin/main` 반영이 필요할 때만 [scripts/rebase.sh](scripts/rebase.sh)를 사용한다.
 
-```sh
-"$GIT_SCRIPTS/review.sh" prep --intent "<사용자의 원래 요청과 핵심 요구사항>"
-```
+1. 리뷰 준비와 원격 푸시:
+   ```sh
+   "$GIT_SCRIPTS/review.sh" prep --intent "<사용자의 원래 요청과 핵심 요구사항>"
+   ```
+   - 브랜치 제약과 민감정보 스캔을 통과한 뒤 현재 작업 브랜치를 `origin`에 자동 푸시(`--force-with-lease`)하고, `review_dir`과 `review_target`(`<레포명>/origin/<브랜치명>`, 예: `indentm/origin/my-branch-to-review`)을 반환한다.
+   - 원격 푸시 없이 준비만 할 때는 `--no-push`를 붙인다.
 
-- `review.sh prep`은 브랜치 제약과 민감정보 스캔을 통과해야 `review_dir`과 `review-input.md`를 생성한다.
-- 리뷰 실행:
-  1. **현재 모델 서브에이전트 리뷰 (필수)**: 현재 모델(`Model: "inherit"`)로 새 서브에이전트를 실행해 이전 맥락 없이 `review_input`만 읽고 검토하게 한 뒤 결과를 `<review_dir>/subagent-review.md`에 저장한다.
-  2. **GLM 5.4 리뷰 (사용자가 `qodot`이고 가용할 때 병렬 실행)**:
-     ```sh
-     "$GIT_SCRIPTS/review.sh" glm --dir "<review_dir>"
-     ```
-- 타당한 지적은 수정 후 `"$GIT_SCRIPTS/commit.sh"`로 반영하고 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 통과시킨다.
-- 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다.
+2. Pado MCP(`pado`) 코드 리뷰 요청:
+   - `list_profiles`로 프로필 목록을 조회해 코드 리뷰와 관련된 프로필(`profile_id`)을 선택한다.
+   - `send_message`에 선택한 `profile_id`와 프롬프트를 전달한다. 프롬프트에는 `<레포명>/origin/<브랜치명>` 형식의 레포와 원격 브랜치(예: `indentm/origin/my-branch-to-review`), 해당 원격 브랜치로 체크아웃해서 코드 리뷰를 진행하라는 지시, 사용자의 원래 요청과 핵심 요구사항을 담는다.
+   - 반환된 `session_id`로 `get_session(session_id)` 상태를 확인(`schedule` 활용, 셸 `sleep` 폴링 금지)해 `status`가 `idle`이 되면 `latest_reply`를 `<review_dir>/pado-review.md`에 저장한다.
+
+3. 지적 검증, 반영, 완료 스탬프:
+   - 리뷰 결과를 실제 코드와 대조해 타당한 지적만 수정하고 `"$GIT_SCRIPTS/commit.sh"`로 반영한 뒤 저장소 검증(린트, 포맷, 타입체크, 테스트)을 다시 통과시킨다.
+   - 재리뷰가 필요하면 수정 커밋을 푸시한 뒤 같은 `session_id`로 `send_message`를 이어서 보낸다.
+   - 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다.
 
 ```sh
-"$GIT_SCRIPTS/review.sh" complete --dir "<review_dir>" --note "<검증 및 반영 요약>"
+"$GIT_SCRIPTS/review.sh" complete --dir "<review_dir>" --profile-id "<profile_id>" --session-id "<session_id>" --note "<검증 및 반영 요약>"
 ```
 
 ## 4. 원격 `origin/main` 머지 ([scripts/merge.sh](scripts/merge.sh))

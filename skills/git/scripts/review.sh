@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pre-merge independent review lifecycle: prep, glm, complete.
+# Pre-merge independent review lifecycle: prep, complete.
 
 set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,10 +13,9 @@ source "${SCRIPT_DIR}/review-complete.sh"
 sub="${1:-}"
 if [[ -z "$sub" || "$sub" == "-h" || "$sub" == "--help" ]]; then
   cat <<'EOF'
-Usage: review.sh <prep|glm|complete> [options]
-  prep     --intent "<text>" [--intent-file <path>] [--base <ref>] [--run-glm] [--allow-secret-matches]
-  glm      --dir <review_dir>
-  complete --dir <review_dir> --note "<summary>" [--subagent-review-file <path>] [--keep-dir] [--allow-glm-failure]
+Usage: review.sh <prep|complete> [options]
+  prep     --intent "<text>" [--intent-file <path>] [--base <ref>] [--no-push] [--allow-secret-matches]
+  complete --dir <review_dir> --note "<summary>" [--review-file <path>] [--profile-id <id>] [--session-id <id>] [--keep-dir]
 EOF
   exit 0
 fi
@@ -25,7 +24,6 @@ ensure_jq
 
 case "$sub" in
   prep) cmd_prep "$@" ;;
-  glm) cmd_glm "$@" ;;
   complete) cmd_complete "$@" ;;
-  *) fail "Unknown review.sh subcommand: ${sub}. Expected prep, glm, or complete." ;;
+  *) fail "Unknown review.sh subcommand: ${sub}. Expected prep or complete." ;;
 esac
