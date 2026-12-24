@@ -15,7 +15,7 @@ if [[ -z "$sub" || "$sub" == "-h" || "$sub" == "--help" ]]; then
   cat <<'EOF'
 Usage: review.sh <prep|complete> [options]
   prep     --intent "<text>" [--intent-file <path>] [--base <ref>] [--no-push] [--allow-secret-matches]
-  complete --dir <review_dir> --note "<summary>" [--review-file <path>] [--profile-id <id>] [--session-id <id>] [--allow-no-session] [--keep-dir]
+  complete --dir <review_dir> --note "<summary>" [--review-file <path>] [--profile-id <id>] [--session-id <id>] [--allow-no-session] [--allow-secret-matches] [--skip-ci] [--keep-dir]
 EOF
   exit 0
 fi

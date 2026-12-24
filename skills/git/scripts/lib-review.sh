@@ -46,6 +46,39 @@ scan_secrets_range() {
   printf '%s' "$findings"
 }
 
+resolve_local_ci_command() {
+  if [[ -n "${CI_CMD:-}" ]]; then
+    printf '%s' "$CI_CMD"
+    return 0
+  fi
+  local top
+  top="$(git_top_level)"
+  if [[ -f "${top}/package.json" ]] && jq -e '.scripts.ci | type == "string" and length > 0' "${top}/package.json" >/dev/null 2>&1; then
+    if [[ -f "${top}/bun.lock" || -f "${top}/bun.lockb" ]] || command -v bun >/dev/null 2>&1; then
+      printf 'bun run ci'
+    else
+      printf 'npm run ci'
+    fi
+    return 0
+  fi
+  if [[ -f "${top}/mix.exs" ]] && grep -Eq 'ci[[:space:]]*:' "${top}/mix.exs"; then
+    printf 'mix ci'
+    return 0
+  fi
+  if [[ -f "${top}/Makefile" ]] && grep -Eq '^ci[[:space:]]*:' "${top}/Makefile"; then
+    printf 'make ci'
+    return 0
+  fi
+  printf ''
+}
+
+run_local_ci() {
+  local cmd="$1" top
+  top="$(git_top_level)"
+  (cd "$top" && bash -lc "$cmd" >&2) \
+    || fail "Local CI failed (${cmd}). Fix CI failures before completing review."
+}
+
 verify_review_stamp() {
   local base_ref="$1"
   local head_sha="$2"

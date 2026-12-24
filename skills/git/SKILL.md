@@ -60,7 +60,7 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
    - 리뷰 결과를 실제 코드와 대조해 타당한 지적은 사용자에게 되묻지 않고 스스로 판단해 바로 수정, `"$GIT_SCRIPTS/commit.sh"` 반영, 저장소 검증(린트, 포맷, 타입체크, 테스트) 재통과까지 진행한다. 근거가 틀리거나 환경 차이로 오탐인 지적은 기각한다.
    - 재리뷰가 필요하면 수정 커밋을 푸시한 뒤 같은 `session_id`로 `send_message`를 이어서 보내고, 확인이 끝날 때까지 자율적으로 반복한다.
    - 리뷰어 요구가 **사용자의 원래 지시나 의도와 충돌하거나, 원래 범위를 크게 벗어나는 구조 변경이 필요할 때만** 멈추고 충돌 지점과 선택지를 보고한다.
-   - 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다.
+   - 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다. 이때 저장소 로컬 `ci` 명령(예: `bun run ci`, `mix ci`, `make ci` 또는 `CI_CMD`)을 자동 실행하고, 실패하면 스탬프 발급과 머지를 차단한다.
 
 ```sh
 "$GIT_SCRIPTS/review.sh" complete --dir "<review_dir>" --profile-id "<profile_id>" --session-id "<session_id>" --note "<검증 및 반영 요약>"
