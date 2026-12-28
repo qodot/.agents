@@ -9,12 +9,15 @@ description: Okta로 Spray 운영 AWS 읽기 전용 자격 증명을 획득하�
 
 ## 절차
 
-1. 셸에서 `oktasprayprod --open-browser-command 'open -a "Google Chrome"'`을 실행한다. 이 인증은 OS 기본 브라우저 설정과 관계없이 항상 Google Chrome을 사용한다.
+1. 셸에서 `oktasprayprod --open-browser=false`를 실행한다. `oktasprayprod` 별칭에 `-b`가 포함돼 있으므로 반드시 `--open-browser=false`로 시스템 브라우저 자동 실행(`open`)과 포커스 탈취를 막고, 셸 출력에 표시되는 인증 URL과 코드를 읽는다.
    - 사용자가 적은 `oktasparyprod`는 현재 로컬 별칭 `oktasprayprod`의 오타다. `~/.zshrc`에 선언된 실제 별칭을 확인하고 사용한다.
-   - 별칭을 불러오는 대화형 zsh에서 실행한다. 예: `exec_command`의 `cmd: "zsh -ic 'oktasprayprod --open-browser-command \"open -a \\\"Google Chrome\\\"\"'"`, `tty: true`로 실행하고 세션 ID를 유지한다.
+   - 별칭을 불러오는 대화형 zsh에서 실행한다. 예: `exec_command`의 `cmd: "zsh -ic 'oktasprayprod --open-browser=false'"`, `tty: true`로 실행하고 세션 ID를 유지한다.
    - 인증 명령이 대기 중이면 같은 셸 세션에 입력을 전달한다. 명령을 중복 실행하지 않는다.
-2. Google Chrome에서 인증 화면의 코드가 셸에 표시된 코드와 일치하는지 확인한 뒤 코드 확인 버튼을 클릭한다.
-   - computer use는 Google Chrome(`com.google.Chrome`)에 연결하고, 인증에 사용한 탭을 식별해 둔다.
+2. Google Chrome(`com.google.Chrome`)에서 셸에 출력된 인증 URL을 열고, 인증 화면의 코드가 셸에 표시된 코드와 일치하는지 확인한 뒤 코드 확인 버튼을 클릭한다.
+   - computer use는 `cua-driver` CLI로만 Google Chrome(`com.google.Chrome`)을 조작하고, 인증에 사용한 탭을 식별해 둔다. 다른 브라우저로 대체하지 않는다.
+   - `open`, `open -a`, `osascript ... activate`를 절대 쓰지 않는다. URL은 바인딩된 Chrome 탭의 `browser_navigate` 또는 필요 시 `cua-driver launch_app`으로만 연다.
+   - 작업을 시작할 때 `list-tools`로 `agent_display` 지원 여부를 확인하고, macOS 가상 디스플레이(`agent_display({action: "create", width, height})`)를 만들어 `set_window_frame`으로 현재 에이전트 세션 전용 Chrome 창만 옮겨 사용자 화면을 가리지 않게 한다. 사용자가 다른 탭과 함께 쓰고 있는 Chrome 창은 이동하지 않는다. `agent_display`가 미지원이거나 생성에 실패하면 GUI 조작 전에 중단하고 제약을 보고한다. 인증과 탭 정리가 끝나면 `agent_display({action: "remove", display_id})` 또는 `end_session`으로 가상 디스플레이를 정리한다.
+   - 페이지 조작은 `get_browser_state`로 바인딩해 받은 `target_id`, `tab_id`로 `browser_*` 도구(`browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`)를 기본값 `delivery_mode: "background"`로 우선 사용한다. 페이지 바인딩이 불가능하거나 백그라운드 실행이 거부될 때만 네이티브 창 단위 `target: {kind: "window", pid, window_id}`와 `delivery_mode: "background"`(`element_token` 우선)로 조작하고, 사용자 명시 승인 없이 `delivery_mode: "foreground"`, `target: {kind: "desktop"}`, `scope: "desktop"`, `foreground_fallback: true`를 쓰지 않는다. 네이티브 입력으로 전환할 때는 대상 탭이 해당 창에서 선택된 상태인지 다시 확인하고, 포커스를 빼앗지 않고 대상 탭을 선택하거나 확인할 수 없거나 네이티브 백그라운드 입력도 불가능하면 중단하고 제약을 보고한다.
    - Chrome을 실행하거나 연결할 수 없으면 제약을 보고한다. 다른 브라우저로 대체하지 않는다.
 3. 셸의 실제 역할 선택 목록을 읽고 읽기 전용 역할을 선택한다.
    - `ReadOnly`, `ReadOnlyAccess` 등 읽기 전용임이 명확한 역할의 이름과 ARN을 확인한다. 번호는 매번 실제 목록에서 확인한다.
