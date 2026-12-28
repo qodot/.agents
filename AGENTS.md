@@ -25,3 +25,7 @@
 - 시스템 기본 브라우저를 통해 컴퓨터 유즈를 하지 않는다.
 - 세션별로 Chrome 프로필을 필수로 만들어 사용한다.
 - 계속 새 탭을 열지 말고 기존 탭을 재활용할 수 있으면 재활용한다.
+- 창 단위 백그라운드 입력만 사용한다. `target: {kind: "window", pid, window_id}`와 기본값 `delivery_mode: "background"`를 사용하고, 접근성 `element_token`을 우선하며 필요할 때만 창 단위 픽셀 클릭을 쓴다. 사용자 명시 승인 없이 `delivery_mode: "foreground"`, `target: {kind: "desktop"}`, `scope: "desktop"`, `foreground_fallback: true`를 쓰지 않는다.
+- Chrome 페이지 조작은 `cua-driver`의 타입 지정 `browser_*` 도구를 우선한다. `get_browser_state`로 바인딩한 뒤 `browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`로 비활성 탭도 마우스와 포커스 이동 없이 다룬다. 페이지 바인딩이 불가능할 때만 창 단위 `get_window_state`와 백그라운드 입력으로 내려간다.
+- 앱 실행과 URL 열기에 `open`, `open -a`, `osascript ... activate`를 쓰지 않고 항상 `cua-driver launch_app`을 사용한다.
+- GUI 작업을 시작할 때 macOS 가상 디스플레이(`agent_display({action: "create", width, height})`)를 만들고 `set_window_frame`으로 작업 창을 옮겨 사용자 화면을 가리지 않게 한다. 작업이 끝나면 `agent_display({action: "remove", display_id})` 또는 `end_session`으로 정리한다.
