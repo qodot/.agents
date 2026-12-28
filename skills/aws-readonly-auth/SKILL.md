@@ -16,8 +16,8 @@ description: Okta로 Spray 운영 AWS 읽기 전용 자격 증명을 획득하�
 2. Google Chrome(`com.google.Chrome`)에서 셸에 출력된 인증 URL을 열고, 인증 화면의 코드가 셸에 표시된 코드와 일치하는지 확인한 뒤 코드 확인 버튼을 클릭한다.
    - computer use는 `cua-driver` CLI로만 Google Chrome(`com.google.Chrome`)을 조작하고, 인증에 사용한 탭을 식별해 둔다. 다른 브라우저로 대체하지 않는다.
    - `open`, `open -a`, `osascript ... activate`를 절대 쓰지 않는다. URL은 바인딩된 Chrome 탭의 `browser_navigate` 또는 필요 시 `cua-driver launch_app`으로만 연다.
-   - 작업을 시작할 때 macOS 가상 디스플레이(`agent_display({action: "create", width, height})`)를 만들고 `set_window_frame`으로 Chrome 창을 옮겨 사용자 화면을 가리지 않게 한다. 인증과 탭 정리가 끝나면 `agent_display({action: "remove", display_id})` 또는 `end_session`으로 가상 디스플레이를 정리한다.
-   - 페이지 조작은 `get_browser_state`로 바인딩한 뒤 `browser_*` 도구(`browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`)를 우선 사용한다. 페이지 바인딩이 불가능할 때만 `target: {kind: "window", pid, window_id}`와 `delivery_mode: "background"`(`element_token` 우선)로 조작하고, 사용자 명시 승인 없이 `delivery_mode: "foreground"`, `target: {kind: "desktop"}`, `scope: "desktop"`, `foreground_fallback: true`를 쓰지 않는다.
+   - 작업을 시작할 때 `list-tools`로 `agent_display` 지원 여부를 확인하고, macOS 가상 디스플레이(`agent_display({action: "create", width, height})`)를 만들어 `set_window_frame`으로 현재 에이전트 세션 전용 Chrome 창만 옮겨 사용자 화면을 가리지 않게 한다. 사용자가 다른 탭과 함께 쓰고 있는 Chrome 창은 이동하지 않는다. `agent_display`가 미지원이거나 생성에 실패하면 GUI 조작 전에 중단하고 제약을 보고한다. 인증과 탭 정리가 끝나면 `agent_display({action: "remove", display_id})` 또는 `end_session`으로 가상 디스플레이를 정리한다.
+   - 페이지 조작은 `get_browser_state`로 바인딩해 받은 `target_id`, `tab_id`로 `browser_*` 도구(`browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`)를 기본값 `delivery_mode: "background"`로 우선 사용한다. 페이지 바인딩이 불가능하거나 백그라운드 실행이 거부될 때만 네이티브 창 단위 `target: {kind: "window", pid, window_id}`와 `delivery_mode: "background"`(`element_token` 우선)로 조작하고, 사용자 명시 승인 없이 `delivery_mode: "foreground"`, `target: {kind: "desktop"}`, `scope: "desktop"`, `foreground_fallback: true`를 쓰지 않는다.
    - Chrome을 실행하거나 연결할 수 없으면 제약을 보고한다. 다른 브라우저로 대체하지 않는다.
 3. 셸의 실제 역할 선택 목록을 읽고 읽기 전용 역할을 선택한다.
    - `ReadOnly`, `ReadOnlyAccess` 등 읽기 전용임이 명확한 역할의 이름과 ARN을 확인한다. 번호는 매번 실제 목록에서 확인한다.

@@ -9,11 +9,11 @@ description: Spray 또는 Blaster 운영 DB 접근이 필요할 때 Metabase에�
 
 - Spray와 Blaster 운영 DB 접근은 https://metabase.indentcorp.com 을 통해 수행한다. 직접 DB 접속이나 Metabase API 호출로 우회하지 않는다.
 - Google Chrome 앱을 `cua-driver` CLI로만 조작한다. 다른 브라우저, 인앱 브라우저, 외부 browser use, Playwright, `mcp__cua_repl`과 그 밖의 computer use 도구는 사용하지 않는다.
-- `cua-driver` 스킬을 읽고, `list_windows`로 Chrome 창을 찾아 조작한다. 입력은 `target: {kind: "window", pid, window_id}`와 기본값 `delivery_mode: "background"`만 사용하고, `delivery_mode: "foreground"`, `target: {kind: "desktop"}`, `scope: "desktop"`, `foreground_fallback: true`는 qodot이 명시적으로 허용한 경우에만 쓴다.
-- Chrome 페이지 조작은 `cua-driver`의 타입 지정 `browser_*` 도구를 우선한다. `get_browser_state`로 바인딩한 뒤 `browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`로 비활성 탭도 마우스와 포커스 이동 없이 다룬다. 페이지 바인딩이 불가능할 때만 `get_window_state({pid, window_id})`와 요소 우선(`element_token`, `set_value`, `invoke_menu`, `press_key`) 백그라운드 입력으로 내려간다.
-- 앱 실행이나 URL 열기에 `open`, `open -a`, `osascript ... activate`를 절대 쓰지 않는다. Chrome을 새로 실행해야 할 때만 `cua-driver launch_app`을 사용한다.
-- 작업을 시작할 때 macOS 가상 디스플레이(`agent_display({action: "create", width, height})`)를 만들고 `set_window_frame`으로 작업할 Chrome 창을 옮겨 사용자 화면을 가리지 않게 한다. 작업이 끝나면 `agent_display({action: "remove", display_id})` 또는 `end_session`으로 가상 디스플레이를 정리하되, Metabase 탭 자체는 다음 작업 재사용을 위해 닫지 않는다.
-- 이미 열려 있는 Chrome 창과 Metabase 탭(`metabase.indentcorp.com`)이 있으면 반드시 그 창과 탭을 재사용한다. Metabase 탭이 없을 때만 기존 Chrome 창에 한 번 열고, 새 창을 띄우거나 `launch_app`에 URL을 넘겨 새 탭이나 새 창을 계속 열지 않는다.
+- `cua-driver` 스킬을 읽고, `list_windows`로 Chrome 창을 찾아 조작한다. 네이티브 창 입력은 `target: {kind: "window", pid, window_id}`와 기본값 `delivery_mode: "background"`만 사용하고, `delivery_mode: "foreground"`, `target: {kind: "desktop"}`, `scope: "desktop"`, `foreground_fallback: true`는 qodot이 명시적으로 허용한 경우에만 쓴다.
+- Chrome 페이지 조작은 `cua-driver`의 타입 지정 `browser_*` 도구를 우선한다. `get_browser_state`로 바인딩해 받은 `target_id`, `tab_id`로 `browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`를 기본값 `delivery_mode: "background"`로 호출해 비활성 탭도 마우스와 포커스 이동 없이 다룬다. 페이지 바인딩이 불가능하거나 백그라운드 실행이 거부될 때만 `get_window_state({pid, window_id})`와 요소 우선(`element_token`, `set_value`, `invoke_menu`, `press_key`) 백그라운드 입력으로 내려가고, 그것도 불가능하면 중단하고 제약을 보고한다.
+- 앱 실행이나 URL 열기에 `open`, `open -a`, `osascript ... activate`를 절대 쓰지 않는다. Chrome을 새로 실행해야 할 때만 `cua-driver launch_app`을 사용하고, 이미 바인딩된 Chrome 탭의 URL 이동은 `browser_navigate`를 우선한다.
+- 작업을 시작할 때 `list-tools`로 `agent_display` 지원 여부를 확인하고, macOS 가상 디스플레이(`agent_display({action: "create", width, height})`)를 만들어 `set_window_frame`으로 현재 에이전트 세션 전용 Chrome 창만 옮겨 사용자 화면을 가리지 않게 한다. `agent_display`가 미지원이거나 생성에 실패하면 GUI 조작 전에 중단하고 제약을 보고한다. 작업이 끝나면 `agent_display({action: "remove", display_id})` 또는 `end_session`으로 가상 디스플레이를 정리하되, Metabase 탭 자체는 다음 작업 재사용을 위해 닫지 않는다.
+- 현재 에이전트 세션 전용 Chrome 프로필의 창과 Metabase 탭(`metabase.indentcorp.com`)이 이미 열려 있으면 반드시 그 창과 탭을 재사용한다. 사용자가 다른 탭과 함께 쓰고 있는 Chrome 창은 가상 디스플레이로 이동하지 않는다. Metabase 탭이 없을 때만 세션 전용 Chrome 창에 한 번 열고, 새 창을 띄우거나 `launch_app`에 URL을 넘겨 새 탭이나 새 창을 계속 열지 않는다.
 - 여러 쿼리를 실행하거나 조회와 변경을 이어서 수행할 때도 새 탭이나 새 창을 열지 말고, 열어 둔 Metabase 탭 하나에서 SQL 편집기 내용 교체, DB 전환, 페이지 이동으로 반복 사용한다.
 - `cua-driver status`로 daemon을 확인하고, 연결할 수 없으면 제약을 알린다. 다른 접근 수단으로 대체하지 않는다.
 - 로그인은 Google 로그인을 사용하며 계정은 `qodot@indentcorp.com`이다. 이미 로그인되어 있으면 기존 세션을 사용하고, 로그인 화면에서는 해당 Google 계정을 선택한다. 사용자의 인증 조작이 필요한 단계는 요청하고 기다린다.
