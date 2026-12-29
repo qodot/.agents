@@ -23,7 +23,7 @@
 - 브라우저 유즈는 쓰지 않고 항상 컴퓨터 유즈만 사용한다.
 - 브라우저를 조작할 때는 Chrome 앱만 사용한다.
 - 시스템 기본 브라우저를 통해 컴퓨터 유즈를 하지 않는다.
-- 세션별로 Chrome 프로필을 필수로 만들어 사용한다.
+- 별도 요청이 없으면 새 격리 프로필을 만들지 않고 기존에 로그인된 Chrome 프로필(`existing_profile`)을 사용한다. 이를 위해 `cua-driver` 데몬은 `--grant existing-profile`로 실행한다.
 - 계속 새 탭을 열지 말고 기존 탭을 재활용할 수 있으면 재활용한다.
 - 창 단위 백그라운드 입력만 사용한다. 네이티브 창 입력은 `target: {kind: "window", pid, window_id}`와 기본값 `delivery_mode: "background"`를 사용하고, 접근성 `element_token`을 우선하며 필요할 때만 창 단위 픽셀 클릭을 쓴다. 사용자 명시 승인 없이 `delivery_mode: "foreground"`, `target: {kind: "desktop"}`, `scope: "desktop"`, `foreground_fallback: true`를 쓰지 않는다.
 - Chrome 페이지 조작은 `cua-driver`의 타입 지정 `browser_*` 도구를 우선한다. `get_browser_state`로 바인딩해 받은 `target_id`, `tab_id`로 `browser_navigate`, `browser_click`, `browser_type`, `browser_pointer`를 기본값 `delivery_mode: "background"`로 호출해 비활성 탭도 마우스와 포커스 이동 없이 다룬다. 페이지 바인딩이 불가능하거나 백그라운드 실행이 거부될 때만 네이티브 창 단위 `get_window_state`와 백그라운드 입력으로 내려간다. 네이티브 입력으로 전환할 때는 대상 탭이 해당 창에서 선택된 상태인지 다시 확인하고, 포커스를 빼앗지 않고 대상 탭을 선택하거나 확인할 수 없거나 네이티브 입력도 불가능하면 중단하고 제약을 보고한다.
