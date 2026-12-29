@@ -2,7 +2,7 @@
 # Commit staged changes with protected-branch and size (<100 non-generated lines) guards.
 
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib.sh
 source "${SCRIPT_DIR}/lib.sh"
 
@@ -36,6 +36,7 @@ if [[ "$check_branch" -eq 1 ]]; then
   exit 0
 fi
 
+require_linked_worktree
 branch="$(git_current_branch)"
 validate_branch_name "$branch"
 summary="$(check_staged_size "$amend")"
