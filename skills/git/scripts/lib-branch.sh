@@ -4,6 +4,7 @@
 check_branch_constraints() {
   local base_ref="$1"
   local branch head_sha log_out
+  require_linked_worktree
   branch="$(git_current_branch)"
   validate_branch_name "$branch"
   check_working_tree_clean

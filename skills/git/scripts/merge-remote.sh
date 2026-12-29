@@ -42,7 +42,7 @@ merge_via_origin_github() {
     merge_sha="$(git rev-parse "origin/${target_base_branch}" 2>/dev/null || git ls-remote origin "refs/heads/${target_base_branch}" 2>/dev/null | awk '{print $1}')"
   fi
 
-  rm -f "$(stamp_path)"
+  rm -f "$(stamp_path)" "$(worktree_meta_path)"
 
   local deleted_local="false" deleted_remote="false"
   if [[ "$keep_branch" -eq 0 ]]; then

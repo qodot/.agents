@@ -4,7 +4,77 @@
 git_dir() {
   local dir
   dir="$(git rev-parse --git-dir 2>/dev/null)" || fail "Not inside a git repository."
-  (cd "$dir" && pwd)
+  (CDPATH= cd -P -- "$dir" && pwd -P)
+}
+
+git_common_dir() {
+  local dir
+  dir="$(git rev-parse --git-common-dir 2>/dev/null)" || fail "Not inside a git repository."
+  (CDPATH= cd -P -- "$dir" && pwd -P)
+}
+
+worktree_meta_path() {
+  printf '%s/git-worktree-origin.json\n' "$(git_dir)"
+}
+
+write_worktree_meta() {
+  local gdir="$1"
+  local branch="$2"
+  local base_ref="$3"
+  local base_sha="$4"
+  local worktree_path="$5"
+  local last_pushed_sha="${6:-}"
+  jq -n \
+    --arg branch "$branch" \
+    --arg base_ref "$base_ref" \
+    --arg base_sha "$base_sha" \
+    --arg worktree_path "$worktree_path" \
+    --arg last_pushed_sha "$last_pushed_sha" \
+    '{branch: $branch, base_ref: $base_ref, base_sha: $base_sha, worktree_path: $worktree_path, last_pushed_sha: $last_pushed_sha}' \
+    > "${gdir}/git-worktree-origin.json"
+}
+
+fetch_origin_main_sha() {
+  has_origin_remote || fail "Remote 'origin' is required to fetch origin/main."
+  git fetch origin '+refs/heads/main:refs/remotes/origin/main' >&2 \
+    || fail "Failed to fetch origin/main."
+  git rev-parse --verify 'refs/remotes/origin/main^{commit}' 2>/dev/null \
+    || fail "Remote ref 'origin/main' not found after fetch."
+}
+
+is_linked_worktree() {
+  [[ "$(git_dir)" != "$(git_common_dir)" ]]
+}
+
+require_linked_worktree() {
+  if ! is_linked_worktree; then
+    fail "Direct work in the primary worktree is not allowed. Run 'branch.sh <author> <feature-name>' to fetch origin/main and create a new worktree first."
+  fi
+  local meta current_branch top meta_branch meta_base_sha meta_wt_path
+  meta="$(worktree_meta_path)"
+  [[ -f "$meta" ]] \
+    || fail "Worktree origin metadata not found. Create a new worktree with 'branch.sh <author> <feature-name>' instead of reusing or manually creating a worktree."
+  current_branch="$(git_current_branch)"
+  top="$(CDPATH= cd -P -- "$(git_top_level)" && pwd -P)"
+  meta_branch="$(jq -r '.branch // ""' "$meta")"
+  meta_base_sha="$(jq -r '.base_sha // ""' "$meta")"
+  meta_wt_path="$(jq -r '.worktree_path // ""' "$meta")"
+  [[ "$meta_branch" == "$current_branch" ]] \
+    || fail "Current branch '${current_branch}' does not match worktree origin branch '${meta_branch}'. Create a new worktree with 'branch.sh <author> <feature-name>'."
+  [[ "$meta_wt_path" == "$top" ]] \
+    || fail "Worktree path '${top}' does not match recorded origin path '${meta_wt_path}'. Create a new worktree with 'branch.sh <author> <feature-name>'."
+  [[ -n "$meta_base_sha" ]] && git merge-base --is-ancestor "$meta_base_sha" HEAD >/dev/null 2>&1 \
+    || fail "Current HEAD is not descended from recorded origin/main base '${meta_base_sha}'. Run 'rebase.sh' or create a new worktree with 'branch.sh'."
+}
+
+main_worktree_top_level() {
+  local common_dir
+  common_dir="$(git_common_dir)"
+  if [[ "$(basename "$common_dir")" == ".git" ]]; then
+    dirname "$common_dir"
+  else
+    git_top_level
+  fi
 }
 
 git_top_level() {

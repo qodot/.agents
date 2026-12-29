@@ -97,8 +97,15 @@ cmd_prep() {
   remote_branch="origin/${branch}"
   review_target="${repo_name}/${remote_branch}"
   if [[ "$no_push" -eq 0 ]] && has_origin_remote; then
-    git push --force-with-lease -u origin "${head_sha}:refs/heads/${branch}" >&2 \
-      || fail "Failed to push branch '${branch}' to origin for Pado review."
+    local meta last_pushed_sha lease_arg meta_base_sha meta_wt_path
+    meta="$(worktree_meta_path)"
+    last_pushed_sha="$(jq -r '.last_pushed_sha // ""' "$meta")"
+    meta_base_sha="$(jq -r '.base_sha // ""' "$meta")"
+    meta_wt_path="$(jq -r '.worktree_path // ""' "$meta")"
+    lease_arg="refs/heads/${branch}:${last_pushed_sha}"
+    git push --force-with-lease="$lease_arg" -u origin "${head_sha}:refs/heads/${branch}" >&2 \
+      || fail "Failed to push branch '${branch}' to origin for Pado review (remote branch may have been created or updated externally)."
+    write_worktree_meta "$(git_dir)" "$branch" "origin/main" "$meta_base_sha" "$meta_wt_path" "$head_sha"
     pushed="true"
   fi
 
