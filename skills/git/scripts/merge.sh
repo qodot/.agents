@@ -2,7 +2,7 @@
 # Merge a reviewed feature branch into origin/<base> via GitHub Merges API (or local --no-ff fallback).
 
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(CDPATH= cd -P -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib.sh
 source "${SCRIPT_DIR}/lib.sh"
 # shellcheck source=merge-remote.sh

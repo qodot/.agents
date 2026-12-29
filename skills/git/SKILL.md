@@ -1,11 +1,12 @@
 ---
 name: git
-description: 브랜치 생성, 커밋, 머지 전 독립 리뷰, 원격 origin/main 직접 머지, 릴리즈 노트 추출과 배포까지 PR 없는 Git 전체 워크플로에 사용한다. 브랜치 생성, 커밋, 머지, 푸시, 배포 요청 시 적용한다.
+description: 작업 전 origin/main 기준 새 워크트리 생성, 커밋, 머지 전 독립 리뷰, 원격 origin/main 직접 머지, 릴리즈 노트 추출과 배포까지 PR 없는 Git 전체 워크플로에 사용한다. 작업 시작, 브랜치와 워크트리 생성, 커밋, 머지, 푸시, 배포 요청 시 적용한다.
 ---
 
 # Git 워크플로 (PR 없음, origin/main 직접 머지)
 
-- **자율 실행 원칙**: 전체 워크플로 수행을 요청받은 경우 브랜치 생성부터 커밋, Pado MCP 리뷰, 타당한 지적 수정과 재리뷰 반복, `origin/main` 머지(배포 요청 시 배포까지) 전 과정을 중간 확인 없이 끝까지 자율적으로 진행한다. 특정 단계(예: 브랜치 생성, 커밋)만 요청받은 경우 해당 단계까지 자율적으로 진행한다. 멈추고 묻는 경우는 사용자의 원래 의도와 충돌하거나, 작업 범위를 크게 벗어나는 구조 변경이 필요하거나, 권한 또는 환경 오류로 막혔을 때뿐이다.
+- **작업 시작 전 워크트리 강제**: 파일을 수정하거나 작업을 시작하기 전에 반드시 `git fetch` -> `origin/main` 베이스 새 워크트리 생성(`scripts/branch.sh`) -> 생성된 `worktree_path`에서 작업 시작 순서를 따른다. 기본 워크트리에서 직접 작업하거나 `git checkout -b`로 제자리 분기하지 않는다.
+- **자율 실행 원칙**: 전체 워크플로 수행을 요청받은 경우 워크트리 생성부터 커밋, Pado MCP 리뷰, 타당한 지적 수정과 재리뷰 반복, `origin/main` 머지(배포 요청 시 배포까지) 전 과정을 중간 확인 없이 끝까지 자율적으로 진행한다. 특정 단계(예: 워크트리 생성, 커밋)만 요청받은 경우 해당 단계까지 자율적으로 진행한다. 멈추고 묻는 경우는 사용자의 원래 의도와 충돌하거나, 작업 범위를 크게 벗어나는 구조 변경이 필요하거나, 권한 또는 환경 오류로 막혔을 때뿐이다.
 
 모든 결정적 검증과 실행은 `scripts/` 아래 단계별 스크립트로 수행한다. `git commit`, `git merge`, `git push origin main`을 직접 호출해 게이트를 우회하지 않는다. `jq`가 없으면 스크립트가 시작 시 자동 설치한다.
 
@@ -14,16 +15,20 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
 [ -d "$GIT_SCRIPTS" ] || GIT_SCRIPTS="$HOME/.agents/skills/git/scripts"
 ```
 
-## 1. 브랜치 생성 ([scripts/branch.sh](scripts/branch.sh))
+## 1. 작업 전 워크트리 생성 ([scripts/branch.sh](scripts/branch.sh))
 
-보호 브랜치(`main`, `master` 등)에 직접 커밋하지 않고 항상 작업 브랜치를 생성한다.
+보호 브랜치(`main`, `master` 등)와 기본 워크트리에서 직접 작업하지 않고, 항상 `origin/main`을 fetch한 뒤 새 워크트리를 생성해 그 안에서 작업을 시작한다.
 
 ```sh
-"$GIT_SCRIPTS/branch.sh" <author> <feature-name> --from-origin
+"$GIT_SCRIPTS/branch.sh" <author> <feature-name>
+# 워크트리 경로를 직접 지정할 때
+"$GIT_SCRIPTS/branch.sh" <author> <feature-name> --worktree-dir <path>
 ```
 
-- `{작성자}/{feature-name}` 형식(소문자, 숫자, 하이픈)과 보호 브랜치 차단을 강제한다.
-- 특정 기준 커밋에서 분기할 때는 `--start-point <ref>`를 사용한다.
+- 원격 `origin`의 `refs/heads/main`을 명시적 refspec으로 `fetch`하고 `origin/main`을 베이스로 새 워크트리와 `{작성자}/{feature-name}` 브랜치(소문자, 숫자, 하이픈)를 생성한다. `origin`이 없거나 fetch 실패 시 차단한다.
+- 기본 워크트리 경로는 `../<레포명>-<feature-name>`이며, 반환된 `worktree_path`로 이동해 모든 파일 수정과 명령을 수행한다.
+- 이미 존재하는 로컬이나 원격 동명 브랜치, 기존 파일/경로(끊어진 심볼릭 링크 포함)는 덮어쓰지 않고 차단하며, `git worktree add` 실패 시 이번 실행에서 생성된 브랜치를 정리한다.
+- `commit.sh`, `rebase.sh`, `review.sh`, `merge.sh`는 기본 워크트리 실행과 `branch.sh` 생성 기록이 없는 수동/재사용 워크트리 실행을 모두 차단한다. `rebase.sh` 성공 시 생성 기록의 기준 SHA를 갱신한다.
 
 ## 2. 커밋 작성과 정리 ([scripts/commit.sh](scripts/commit.sh))
 
@@ -76,7 +81,7 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
 - 머지 커밋 제목은 `Merge <org>/<branch>` 형식(예: `Merge indentcorp/author/feature-name`)으로 자동 강제하며, `--title`과 `--body`는 머지 커밋 본문에 기록한다.
 - 브랜치 제약과 `HEAD` 일치 리뷰 스탬프를 검증한 뒤 작업 브랜치를 `origin`에 푸시하고, GitHub Merges API(`POST /repos/{owner}/{repo}/merges`)로 `origin/main`에 서버 측 3-way 머지를 수행한다.
 - 충돌(`409`)이 발생하면 `rebase.sh`로 충돌을 해소하고 재검증과 리뷰를 거친 뒤 다시 `merge.sh`를 실행한다.
-- 성공하면 원격과 로컬 작업 브랜치를 정리하고 `origin/main` 참조를 갱신한다. `--no-push`이거나 비-GitHub 원격일 때는 로컬 `git merge --no-ff` 폴백을 사용한다.
+- 성공하면 원격과 로컬 작업 브랜치를 정리하고 `origin/main` 참조를 갱신한다. 머지 완료 후 필요하면 워크트리 밖에서 `git worktree remove <worktree_path>`로 워크트리를 정리한다. `--no-push`이거나 비-GitHub 원격일 때는 로컬 `git merge --no-ff` 폴백을 사용한다.
 
 ## 5. 배포와 릴리즈 노트 ([scripts/deploy.sh](scripts/deploy.sh))
 
