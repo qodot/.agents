@@ -63,7 +63,7 @@ cmd_prep() {
   }
   sp="$(stamp_path)"
   rm -f "$sp"
-  if ! run_local_ci; then
+  if ! (run_local_ci); then
     rm -rf "$review_dir"
     exit 1
   fi

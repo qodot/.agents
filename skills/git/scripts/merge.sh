@@ -42,6 +42,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$body_file" ]]; then
+  [[ -f "$body_file" ]] || fail "Body file not found: ${body_file}"
+  body="$(cat "$body_file")"
+fi
+
 if [[ -n "$review_dir" ]]; then
   complete_args=(--dir "$review_dir" --note "$note")
   [[ -n "$review_file" ]] && complete_args+=(--review-file "$review_file")
@@ -51,11 +56,6 @@ if [[ -n "$review_dir" ]]; then
   (( allow_secrets == 1 )) && complete_args+=(--allow-secret-matches)
   (( keep_dir == 1 )) && complete_args+=(--keep-dir)
   cmd_complete "${complete_args[@]}" >/dev/null
-fi
-
-if [[ -n "$body_file" ]]; then
-  [[ -f "$body_file" ]] || fail "Body file not found: ${body_file}"
-  body="$(cat "$body_file")"
 fi
 
 base_ref="$(resolve_base_ref "$base")"
