@@ -66,13 +66,14 @@ cmd_complete() {
     fi
   fi
 
-  local ci_label ci_status="passed"
+  local expected_ci_cmd ci_label ci_status="passed"
+  expected_ci_cmd="$(resolve_local_ci_command)"
   sp="$(stamp_path)"
   rm -f "$sp"
-  if [[ "$head_sha" == "$prepared_head" && "$prepared_ci_status" == "passed" && -n "$prepared_ci_command" ]]; then
-    ci_label="$prepared_ci_command"
+  if [[ "$head_sha" == "$prepared_head" && "$prepared_ci_status" == "passed" && "$prepared_ci_command" == "$expected_ci_cmd" ]]; then
+    ci_label="$expected_ci_cmd"
   else
-    ci_label="$(resolve_local_ci_command)"
+    ci_label="$expected_ci_cmd"
     run_local_ci
   fi
 

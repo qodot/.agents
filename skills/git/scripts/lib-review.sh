@@ -96,13 +96,15 @@ verify_review_stamp() {
   local base_ref="$1"
   local head_sha="$2"
   local branch="${3:-}"
-  local sp stamp_head stamp_base stamp_branch stamp_ci
+  local sp stamp_head stamp_base stamp_branch stamp_ci stamp_ci_cmd expected_ci_cmd
+  expected_ci_cmd="$(resolve_local_ci_command)"
   sp="$(stamp_path)"
   [[ -f "$sp" ]] || fail "Pre-merge review stamp not found. Run 'review.sh prep', complete Pado MCP review, and run 'review.sh complete' first."
   stamp_head="$(jq -r '.head_sha // ""' "$sp")"
   stamp_base="$(jq -r '.base_ref // ""' "$sp")"
   stamp_branch="$(jq -r '.branch // ""' "$sp")"
   stamp_ci="$(jq -r '.ci_status // ""' "$sp")"
+  stamp_ci_cmd="$(jq -r '.ci_command // ""' "$sp")"
   if [[ "$stamp_head" != "$head_sha" ]]; then
     fail "Review stamp HEAD (${stamp_head}) does not match current HEAD (${head_sha}). Re-run review verification for the latest commits."
   fi
@@ -114,6 +116,9 @@ verify_review_stamp() {
   fi
   if [[ "$stamp_ci" != "passed" ]]; then
     fail "Review stamp CI status is '${stamp_ci:-missing}' (expected 'passed'). Re-run 'review.sh complete' so local CI passes."
+  fi
+  if [[ "$stamp_ci_cmd" != "$expected_ci_cmd" ]]; then
+    fail "Review stamp CI command is '${stamp_ci_cmd:-missing}' (expected '${expected_ci_cmd}'). Re-run review verification with fixed toolchain CI."
   fi
   cat "$sp"
 }
