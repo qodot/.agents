@@ -66,23 +66,14 @@ cmd_complete() {
     fi
   fi
 
-  local ci_cmd ci_label ci_status="passed"
+  local ci_label ci_status="passed"
   sp="$(stamp_path)"
   rm -f "$sp"
   if [[ "$head_sha" == "$prepared_head" && "$prepared_ci_status" == "passed" && -n "$prepared_ci_command" ]]; then
     ci_label="$prepared_ci_command"
   else
-    if [[ "${CI_CMD+x}" == "x" && -z "${CI_CMD//[[:space:]]/}" ]]; then
-      fail "CI_CMD is set but empty/whitespace. Provide a valid command or unset CI_CMD."
-    fi
-    ci_cmd="$(resolve_local_ci_command)"
-    [[ -n "${ci_cmd//[[:space:]]/}" ]] || fail "No local CI command detected (package.json scripts.ci, mix.exs ci or precommit alias, or Makefile ci target). Set CI_CMD explicitly."
-    if [[ -n "${CI_CMD:-}" ]]; then
-      ci_label="CI_CMD"
-    else
-      ci_label="$ci_cmd"
-    fi
-    run_local_ci "$ci_cmd" "$ci_label"
+    ci_label="$(resolve_local_ci_command)"
+    run_local_ci
   fi
 
   verified_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"

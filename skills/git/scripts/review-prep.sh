@@ -56,28 +56,16 @@ cmd_prep() {
     secret_scan="bypassed"
   fi
 
-  local ci_cmd ci_label ci_status="passed"
-  if [[ "${CI_CMD+x}" == "x" && -z "${CI_CMD//[[:space:]]/}" ]]; then
+  local ci_label ci_status="passed" sp
+  ci_label="$(resolve_local_ci_command)" || {
     rm -rf "$review_dir"
-    fail "CI_CMD is set but empty/whitespace. Provide a valid command or unset CI_CMD."
-  fi
-  ci_cmd="$(resolve_local_ci_command)"
-  if [[ -z "${ci_cmd//[[:space:]]/}" ]]; then
-    rm -rf "$review_dir"
-    fail "No local CI command detected (package.json scripts.ci, mix.exs ci or precommit alias, or Makefile ci target). Set CI_CMD explicitly."
-  fi
-  if [[ -n "${CI_CMD:-}" ]]; then
-    ci_label="CI_CMD"
-  else
-    ci_label="$ci_cmd"
-  fi
-  local top sp
-  top="$(git_top_level)"
+    exit 1
+  }
   sp="$(stamp_path)"
   rm -f "$sp"
-  if ! (cd "$top" && bash -o pipefail -lc "$ci_cmd" >&2); then
+  if ! run_local_ci; then
     rm -rf "$review_dir"
-    fail "Local CI failed (${ci_label}). Fix CI failures before pushing or requesting review."
+    exit 1
   fi
 
   local post_ci_branch post_ci_head

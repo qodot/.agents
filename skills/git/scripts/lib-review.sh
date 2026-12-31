@@ -46,65 +46,50 @@ scan_secrets_range() {
   printf '%s' "$findings"
 }
 
-resolve_local_ci_command() {
-  if [[ -n "${CI_CMD:-}" && -n "${CI_CMD//[[:space:]]/}" ]]; then
-    printf '%s' "$CI_CMD"
-    return 0
+resolve_local_ci_toolchain() {
+  if [[ "${CI_CMD+x}" == "x" ]]; then
+    fail "CI_CMD override is not allowed. Local CI is fixed by project toolchain (bun -> bun run ci, mix -> mix precommit)."
   fi
   local top
   top="$(git_top_level)"
-  if [[ -f "${top}/package.json" ]] && jq -e '.scripts.ci | type == "string" and length > 0' "${top}/package.json" >/dev/null 2>&1; then
-    if [[ -f "${top}/bun.lock" || -f "${top}/bun.lockb" ]] || command -v bun >/dev/null 2>&1; then
-      printf 'bun run ci'
-    else
-      printf 'npm run ci'
-    fi
+  if [[ -f "${top}/mix.exs" ]]; then
+    printf 'mix'
     return 0
   fi
-  if [[ -f "${top}/mix.exs" ]] && command -v elixir >/dev/null 2>&1; then
-    local mix_alias
-    mix_alias="$(elixir -e '
-      path = System.argv() |> hd()
-      with {:ok, ast} <- File.read!(path) |> Code.string_to_quoted() do
-        {_, blocks} =
-          Macro.prewalk(ast, [], fn
-            {d, _, [{:aliases, _, a}, kw]} = node, acc
-            when d in [:def, :defp] and a in [nil, []] and is_list(kw) ->
-              {node, [Keyword.get(kw, :do) | acc]}
-            {:aliases, list} = node, acc when is_list(list) ->
-              {node, [list | acc]}
-            node, acc ->
-              {node, acc}
-          end)
-        {_, keys} =
-          Macro.prewalk(blocks, MapSet.new(), fn
-            {k, _} = node, acc when k in [:ci, :precommit] -> {node, MapSet.put(acc, k)}
-            node, acc -> {node, acc}
-          end)
-        cond do
-          MapSet.member?(keys, :ci) -> IO.write("mix ci")
-          MapSet.member?(keys, :precommit) -> IO.write("mix precommit")
-          true -> :ok
-        end
-      end
-    ' "${top}/mix.exs" 2>/dev/null || true)"
-    if [[ -n "$mix_alias" ]]; then
-      printf '%s' "$mix_alias"
-      return 0
-    fi
-  fi
-  if [[ -f "${top}/Makefile" ]] && grep -Eq '^ci[[:space:]]*:' "${top}/Makefile"; then
-    printf 'make ci'
+  if [[ -f "${top}/package.json" && ( -f "${top}/bun.lock" || -f "${top}/bun.lockb" ) ]]; then
+    printf 'bun'
     return 0
   fi
-  printf ''
+  fail "Unsupported project toolchain for local CI (expected mix.exs or package.json with bun.lock/bun.lockb)."
+}
+
+resolve_local_ci_command() {
+  local toolchain
+  toolchain="$(resolve_local_ci_toolchain)" || exit 1
+  case "$toolchain" in
+    bun) printf 'bun run ci' ;;
+    mix) printf 'mix precommit' ;;
+    *) fail "Unsupported toolchain: ${toolchain}" ;;
+  esac
 }
 
 run_local_ci() {
-  local cmd="$1" label="${2:-local CI}" top
+  local toolchain top
+  toolchain="$(resolve_local_ci_toolchain)" || exit 1
   top="$(git_top_level)"
-  (cd "$top" && bash -o pipefail -lc "$cmd" >&2) \
-    || fail "Local CI failed (${label}). Fix CI failures before completing review."
+  case "$toolchain" in
+    bun)
+      (cd "$top" && bun run ci >&2) \
+        || fail "Local CI failed (bun run ci). Fix CI failures before proceeding."
+      ;;
+    mix)
+      (cd "$top" && mix precommit >&2) \
+        || fail "Local CI failed (mix precommit). Fix CI failures before proceeding."
+      ;;
+    *)
+      fail "Unsupported toolchain: ${toolchain}"
+      ;;
+  esac
 }
 
 verify_review_stamp() {

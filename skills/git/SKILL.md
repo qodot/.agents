@@ -53,7 +53,7 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
    ```sh
    "$GIT_SCRIPTS/review.sh" prep --intent "<사용자의 원래 요청과 핵심 요구사항>"
    ```
-   - 브랜치 제약, 민감정보 스캔, **로컬 `ci` 명령(예: `bun run ci`, `mix precommit`, `mix ci`, `make ci` 또는 `CI_CMD`) 통과 후** 현재 작업 브랜치를 `origin`에 자동 푸시(`--force-with-lease`)하고, `review_dir`과 `review_target`(`<레포명>/origin/<브랜치명>`, 예: `indentm/origin/my-branch-to-review`)을 반환한다. CI가 실패하면 푸시와 리뷰 요청이 차단된다.
+   - 브랜치 제약, 민감정보 스캔, **프로젝트 툴체인 고정 로컬 CI(`bun` -> `bun run ci`, `mix` -> `mix precommit`) 통과 후** 현재 작업 브랜치를 `origin`에 자동 푸시(`--force-with-lease`)하고, `review_dir`과 `review_target`(`<레포명>/origin/<브랜치명>`, 예: `indentm/origin/my-branch-to-review`)을 반환한다. `CI_CMD` 환경 변수 주입은 차단되며 CI가 실패하면 푸시와 리뷰 요청이 차단된다.
    - 원격 푸시 없이 준비만 할 때는 `--no-push`를 붙인다.
 
 2. Pado MCP(`pado`) 코드 리뷰 요청:
@@ -61,23 +61,25 @@ GIT_SCRIPTS=".agents/skills/git/scripts"
    - `send_message`에 선택한 `profile_id`와 프롬프트를 전달한다. 프롬프트에는 `<레포명>/origin/<브랜치명>` 형식의 레포와 원격 브랜치(예: `indentm/origin/my-branch-to-review`), 해당 원격 브랜치로 체크아웃해서 코드 리뷰를 진행하라는 지시, 사용자의 원래 요청과 핵심 요구사항을 담는다.
    - 반환된 `session_id`로 `get_session(session_id)` 상태를 확인(`schedule` 활용, 셸 `sleep` 폴링 금지)해 `status`가 `idle`이 되면 `latest_reply`를 `<review_dir>/pado-review.md`에 저장한다.
 
-3. 지적 검증, 반영, 완료 스탬프:
+3. 지적 검증, 반영:
    - 리뷰 결과를 실제 코드와 대조해 타당한 지적은 사용자에게 되묻지 않고 스스로 판단해 바로 수정, `"$GIT_SCRIPTS/commit.sh"` 반영, 저장소 검증(린트, 포맷, 타입체크, 테스트) 재통과까지 진행한다. 근거가 틀리거나 환경 차이로 오탐인 지적은 기각한다.
    - 재리뷰가 필요하면 수정 커밋을 푸시한 뒤 같은 `session_id`로 `send_message`를 이어서 보내고, 확인이 끝날 때까지 자율적으로 반복한다.
    - 리뷰어 요구가 **사용자의 원래 지시나 의도와 충돌하거나, 원래 범위를 크게 벗어나는 구조 변경이 필요할 때만** 멈추고 충돌 지점과 선택지를 보고한다.
-   - 검증이 끝나면 현재 `HEAD` SHA에 리뷰 완료 스탬프를 발급한다. 리뷰 이후 추가 수정 커밋으로 `HEAD`가 바뀌었으면 `review.sh complete`가 로컬 `ci`를 재실행하고, `HEAD`가 그대로면 `prep`에서 통과한 CI 결과를 그대로 사용한다.
+
+## 4. 리뷰 완료 검증과 원격 `origin/main` 머지 ([scripts/merge.sh](scripts/merge.sh))
 
 ```sh
-"$GIT_SCRIPTS/review.sh" complete --dir "<review_dir>" --profile-id "<profile_id>" --session-id "<session_id>" --note "<검증 및 반영 요약>"
+"$GIT_SCRIPTS/merge.sh" \
+  --review-dir "<review_dir>" \
+  --profile-id "<profile_id>" \
+  --session-id "<session_id>" \
+  --note "<검증 및 반영 요약>" \
+  --title "<변경 요약 제목>" \
+  --body "<배경과 변경 요약>"
 ```
 
-## 4. 원격 `origin/main` 머지 ([scripts/merge.sh](scripts/merge.sh))
-
-```sh
-"$GIT_SCRIPTS/merge.sh" --title "<변경 요약 제목>" --body "<배경과 변경 요약>"
-```
-
-- 리뷰 지적 검증과 필요한 수정 및 재리뷰를 마치고 완료 스탬프를 발급하면, 사용자가 머지 보류를 지시하지 않은 한 추가 확인 없이 바로 `merge.sh`로 `origin/main` 머지와 브랜치 정리까지 완료한다.
+- 리뷰 지적 검증과 필요한 수정 및 재리뷰를 마쳤으면, 사용자가 머지 보류를 지시하지 않은 한 추가 확인 없이 `merge.sh` 한 번으로 리뷰 완료 검증(스탬프 발급, 리뷰 후 `HEAD` 변경 시 툴체인 고정 로컬 CI 재실행)과 `origin/main` 머지, 브랜치 정리까지 완료한다.
+- 리뷰 완료만 먼저 기록해야 할 때만 `review.sh complete`를 별도로 호출할 수 있다.
 - 머지 커밋 제목은 `Merge <org>/<branch>` 형식(예: `Merge indentcorp/author/feature-name`)으로 자동 강제하며, `--title`과 `--body`는 머지 커밋 본문에 기록한다.
 - 브랜치 제약과 `HEAD` 일치 리뷰 스탬프를 검증한 뒤 작업 브랜치를 `origin`에 푸시하고, GitHub Merges API(`POST /repos/{owner}/{repo}/merges`)로 `origin/main`에 서버 측 3-way 머지를 수행한다.
 - 충돌(`409`)이 발생하면 `rebase.sh`로 충돌을 해소하고 재검증과 리뷰를 거친 뒤 다시 `merge.sh`를 실행한다.
